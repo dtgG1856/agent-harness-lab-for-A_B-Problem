@@ -1,0 +1,4 @@
+agent:
+  system_prompt: |
+    You are a helpful agent.
+    Respond to the user's question in the same language as the user's prompt.

@@ -58,4 +58,51 @@ class ModelClient:
         )
 
     def chat_stream(self, messages, tools=None, **kw):
-        raise NotImplementedError("streaming will be added in P3")
+        """流式：yield {"type":"delta","channel":"content"|"reasoning","text":...}
+        最后 yield {"type":"done","result":ChatResult,"ttft_ms":...}"""
+        t0 = time.perf_counter()
+        kwargs = dict(model=self.model, messages=messages, tools=tools,
+                      stream=True, **kw)
+        if self.provider == "llamacpp":
+            kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": False}}
+
+        content, reasoning = [], []
+        timings = usage = finish_reason = None
+        ttft_ms = None
+
+        stream = self._client.chat.completions.create(**kwargs)
+        for chunk in stream:
+            data = chunk.model_dump(exclude_none=True)
+            if data.get("timings"):
+                timings = data["timings"]
+            if data.get("usage"):
+                usage = data["usage"]
+            if not chunk.choices:
+                continue
+            choice = chunk.choices[0]
+            if choice.finish_reason:
+                finish_reason = choice.finish_reason
+            delta = choice.delta
+            if delta is None:
+                continue
+            r = getattr(delta, "reasoning_content", None)
+            if r:
+                if ttft_ms is None:
+                    ttft_ms = (time.perf_counter() - t0) * 1000
+                reasoning.append(r)
+                yield {"type": "delta", "channel": "reasoning", "text": r}
+            c = delta.content
+            if c:
+                if ttft_ms is None:
+                    ttft_ms = (time.perf_counter() - t0) * 1000
+                content.append(c)
+                yield {"type": "delta", "channel": "content", "text": c}
+
+        result = ChatResult(
+            message={"role": "assistant",
+                     "content": "".join(content),
+                     "reasoning_content": "".join(reasoning) or None},
+            usage=usage, timings=timings, finish_reason=finish_reason,
+            wall_ms=(time.perf_counter() - t0) * 1000,
+        )
+        yield {"type": "done", "result": result, "ttft_ms": ttft_ms}
