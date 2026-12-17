@@ -3,26 +3,26 @@ import os, re
 MAX_LINES = 200
 MAX_GREP_MATCHES = 50
 MAX_CHARS = 4000
-REPO = os.environ.get("HARNESS_REPO")
 
 def add(a, b):
     return str(a + b)
 
 def repo_root():
-    if not REPO:
+    root = os.environ.get("HARNESS_REPO")
+    if not root:
         raise RuntimeError("HARNESS_REPO is not set")
-    return REPO
+    return root
     
 def _safe(rel, root=None):
-    root = os.path.abspath(repo_root())
-    p = os.path.abspath(os.path.join(root, rel))
-    if os.path.commonpath([root, p]) != root:
+    base = os.path.abspath(root or repo_root())
+    p = os.path.abspath(os.path.join(base, rel))
+    if os.path.commonpath([base, p]) != base:
         raise ValueError(f"path escapes repo: {rel}")
     return p
 
 def read_file(path, start=1, end=None, root=None):
     try:
-        p = _safe(path)
+        p = _safe(path, root=root)
         with open(p, encoding="utf-8", errors="replace") as f:
             lines = f.read().splitlines()
         if start < 1:
@@ -45,7 +45,7 @@ def grep(pattern, path=".", root=None):
     except re.error as e:
         return f"ERROR: bad regex: {e}"
     try:
-        base = _safe(path)
+        base = _safe(path, root=root)
     except Exception as e:
         return f"ERROR: {e}"
 
@@ -58,13 +58,13 @@ def grep(pattern, path=".", root=None):
             files += [os.path.join(dirpath, n) for n in filenames]
 
     hits = []
-    root = os.path.abspath(REPO)
+    base_abs = os.path.abspath(root or repo_root())
     for fp in files:
         try:
             with open(fp, encoding="utf-8", errors="replace") as f:
                 for lineno, line in enumerate(f, 1):
                     if rx.search(line):
-                        rel = os.path.relpath(fp, root).replace("\\", "/")
+                        rel = os.path.relpath(fp, base_abs).replace("\\", "/")
                         hits.append(f"{rel}:{lineno}: {line.rstrip()}")
                         if len(hits) >= MAX_GREP_MATCHES:
                             hits.append(f"... (truncated at {MAX_GREP_MATCHES} matches)")
@@ -122,9 +122,10 @@ def dispatch(name, arguments, root=None):
             return f"ERROR: unexpected argument '{key}'"
         expect = _TYPES.get(spec.get("type"))
         if expect and not isinstance(value, expect):
-            return f"ERROR: argument '{key}' should be {spec['type']}"
-
+            return f"ERROR: argument '{key}' should be {spec['type']}"    
     try:
+        if name in ("read_file", "grep"):
+            return FUNCS[name](**arguments, root=root)
         return FUNCS[name](**arguments)
     except Exception as e:
         return f"ERROR: {e}"

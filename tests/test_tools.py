@@ -4,7 +4,7 @@ from harness import tools
 @pytest.fixture
 def repo(tmp_path, monkeypatch):
     (tmp_path / "a.cpp").write_text("int x;\nint numcnt;\n", encoding="utf-8")
-    monkeypatch.setattr(tools, "REPO", str(tmp_path))
+    monkeypatch.setenv("HARNESS_REPO", str(tmp_path))
     return tmp_path
 
 def test_read_file_range(repo):
@@ -18,5 +18,11 @@ def test_safe_escape(repo):
         tools._safe("../etc/passwd")
 
 def test_no_repo_guard(monkeypatch):
-    monkeypatch.setattr(tools, "REPO", None)
+    monkeypatch.delenv("HARNESS_REPO", raising=False)
     assert tools.dispatch("read_file", {"path": "a.cpp"}).startswith("ERROR: HARNESS_REPO")
+
+def test_root_override(tmp_path, monkeypatch):
+    monkeypatch.delenv("HARNESS_REPO", raising=False)
+    (tmp_path / "b.cpp").write_text("int y;\n", encoding="utf-8")
+    out = tools.dispatch("read_file", {"path": "b.cpp"}, root=str(tmp_path))
+    assert out.startswith("1: int y;")
