@@ -63,3 +63,26 @@ def test_unknown_tool():
     result = run_agent("x", client)
     tool_msgs = [m for m in result.messages if m.get("role") == "tool"]
     assert tool_msgs and tool_msgs[0]["content"].startswith("ERROR: unknown tool")
+
+def test_parallel_tool_calls():
+    class C:
+        def __init__(self): self.requests = []
+        def chat(self, messages, tools=None, **kw):
+            self.requests.append(list(messages))
+            if len(self.requests) == 1:
+                tcs = [
+                    {"id": "c1", "type": "function",
+                     "function": {"name": "add", "arguments": json.dumps({"a": 1, "b": 2})}},
+                    {"id": "c2", "type": "function",
+                     "function": {"name": "add", "arguments": json.dumps({"a": 3, "b": 4})}},
+                ]
+                return ChatResult(message={"role": "assistant", "content": None, "tool_calls": tcs},
+                                  usage=None, timings=None, finish_reason="tool_calls", wall_ms=1)
+            return ChatResult(message={"role": "assistant", "content": "done"},
+                              usage=None, timings=None, finish_reason="stop", wall_ms=1)
+
+    c = C(); events = []
+    run_agent("x", c, emit=events.append)
+    tool_msgs = [m for m in c.requests[1] if m.get("role") == "tool"]
+    assert [m["content"] for m in tool_msgs] == ["3", "7"]
+    assert [e["event"] for e in events].count("tool_result") == 2

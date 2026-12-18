@@ -1,8 +1,12 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from harness.client import ChatResult
 from harness.tools import TOOLS, dispatch
+
+PARALLEL_SAFE = {"add", "read_file", "grep"}   # 无副作用，可并发
+MAX_WORKERS = 4
 
 
 @dataclass
@@ -11,6 +15,12 @@ class RunResult:
     steps: int
     final: str | None
     last: ChatResult | None
+
+
+def _execute(tc, args, root):
+    if args is None:
+        return "ERROR: invalid JSON arguments"
+    return dispatch(tc["function"]["name"], args, root=root)
 
 
 def run_agent(prompt, client, *, max_steps=12, emit=None, system=None, root=None):
@@ -41,14 +51,30 @@ def run_agent(prompt, client, *, max_steps=12, emit=None, system=None, root=None
             return RunResult(messages=messages, steps=step,
                              final=r.message.get("content"), last=r)
 
+        # 1) 解析参数 + 发 tool_call 事件
+        prepared = []
         for tc in tool_calls:
-            name = tc["function"]["name"]
-            args = json.loads(tc["function"].get("arguments") or "{}")
+            raw = tc["function"].get("arguments") or "{}"
+            try:
+                args = json.loads(raw)
+            except json.JSONDecodeError:
+                args = None
+            prepared.append((tc, args))
             emit({"event": "tool_call", "step": step, "call_id": tc.get("id"),
-                  "name": name, "arguments": args})
-            out = dispatch(name, args, root=root)
+                  "name": tc["function"]["name"],
+                  "arguments": args if args is not None else raw})
+
+        # 2) 全部是并行安全工具 → 并发；否则（写/执行类）串行
+        if all(tc["function"]["name"] in PARALLEL_SAFE for tc, _ in prepared):
+            with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(prepared))) as pool:
+                outputs = list(pool.map(lambda p: _execute(p[0], p[1], root), prepared))
+        else:
+            outputs = [_execute(tc, args, root) for tc, args in prepared]
+
+        # 3) 按原顺序回填（每个 tool_call 都必须有一条 tool 消息）
+        for (tc, _), out in zip(prepared, outputs):
             emit({"event": "tool_result", "step": step, "call_id": tc.get("id"),
-                  "name": name, "ok": not out.startswith("ERROR:"),
+                  "name": tc["function"]["name"], "ok": not out.startswith("ERROR:"),
                   "result": out[:4000]})
             messages.append({"role": "tool", "tool_call_id": tc.get("id"), "content": out})
 
