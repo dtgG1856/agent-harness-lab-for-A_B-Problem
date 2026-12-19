@@ -7,14 +7,18 @@ MAX_CHARS = 4000
 def add(a, b):
     return str(a + b)
 
+'''
 def repo_root():
     root = os.environ.get("HARNESS_REPO")
     if not root:
         raise RuntimeError("HARNESS_REPO is not set")
     return root
+'''
     
 def _safe(rel, root=None):
-    base = os.path.abspath(root or repo_root())
+    if not root:
+        raise ValueError("root is required")
+    base = os.path.abspath(root)
     p = os.path.abspath(os.path.join(base, rel))
     if os.path.commonpath([base, p]) != base:
         raise ValueError(f"path escapes repo: {rel}")
@@ -58,7 +62,7 @@ def grep(pattern, path=".", root=None):
             files += [os.path.join(dirpath, n) for n in filenames]
 
     hits = []
-    base_abs = os.path.abspath(root or repo_root())
+    base_abs = os.path.abspath(root)
     for fp in files:
         try:
             with open(fp, encoding="utf-8", errors="replace") as f:

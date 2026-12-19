@@ -4,7 +4,7 @@ import sys
 from harness.agent import run_agent
 from harness.client import ModelClient
 from harness.trace import Trace
-from harness.config import load_config, system_prompt
+from harness.config import load_config, system_prompt, repo_path
 
 
 def main():
@@ -14,8 +14,9 @@ def main():
     trace = Trace("runs/demo/trace.jsonl")
     cfg = load_config()
     system = system_prompt(cfg, None)
+    root = repo_path(cfg)
     try:
-        result = run_agent(prompt, ModelClient(), system=system, emit=trace.write)
+        result = run_agent(prompt, ModelClient(), system=system, root=root, emit=trace.write)
     finally:
         trace.close()
     print("\n=== 回答 ===")

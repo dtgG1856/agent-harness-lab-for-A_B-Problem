@@ -40,3 +40,8 @@ def test_repo_config_parses():
     cfg = config.load_config()
     assert isinstance(cfg, dict)
     assert isinstance(config.system_prompt(cfg, ""), str)
+
+def test_repo_path_prefers_config(monkeypatch):
+    monkeypatch.setenv("HARNESS_REPO", "from_env")
+    assert config.repo_path({"repo": "from_cfg"}) == "from_cfg"
+    assert config.repo_path({}) == "from_env"

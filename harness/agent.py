@@ -30,7 +30,13 @@ def run_agent(prompt, client, *, max_steps=12, emit=None, system=None, root=None
          "content": system or "你是一个 Agent。工具有 add、read_file、grep，请自行阅读 description。遇到计算问题时优先调用工具。"},
         {"role": "user", "content": prompt},
     ]
-    emit({"event": "run_start", "prompt": prompt})
+    emit({
+        "event": "run_start",
+        "prompt": prompt,
+        "root": root,
+        "provider": getattr(client, "provider", None),
+        "model": getattr(client, "model", None),
+    })
     last = None
 
     for step in range(1, max_steps + 1):

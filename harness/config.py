@@ -2,6 +2,7 @@
 import pathlib
 
 import yaml
+import os
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_PATH = ROOT / "config.yaml"
@@ -37,3 +38,6 @@ def load_config(path: str | None = None) -> dict:
 
 def system_prompt(cfg: dict, fallback: str) -> str:
     return (cfg.get("agent") or {}).get("system_prompt") or fallback
+
+def repo_path(cfg: dict) -> str | None:
+    return cfg.get("repo") or os.environ.get("HARNESS_REPO")
