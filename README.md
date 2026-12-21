@@ -47,9 +47,9 @@ set "HARNESS_PROVIDER=deepseek"
 set "DEEPSEEK_API_KEY=sk-..."
 ```
 
-### 3) 配置 config.local.yaml
+### 3) 配置 config.yaml
 
-复制 `config.yaml` 的写法，新建自己的 `config.local.yaml`（**已在 .gitignore 中，不会提交**）：
+可以直接在本地的 `config.yaml` 中更改，或是另外创建一个 `config.local.yaml`：
 
 ```yaml
 repo: 'D:\A_B Problem'
@@ -114,8 +114,6 @@ cli.py ── ModelClient(cfg=cfg) 单轮流式
 - `harness/agent.py`：`run_agent(prompt, client, *, max_steps=12, system, root, emit)`；
 - `harness/config.py`：`system_prompt(cfg, fallback)`、`repo_path(cfg)`；
 - `harness/trace.py`：`Trace(path).write(event)`，每次事件加 `ts`。
-
-## 环境变量
 
 ## 环境变量（可选，覆盖 config）
 
