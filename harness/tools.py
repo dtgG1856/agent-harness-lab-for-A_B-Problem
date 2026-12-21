@@ -7,14 +7,6 @@ MAX_CHARS = 4000
 def add(a, b):
     return str(a + b)
 
-'''
-def repo_root():
-    root = os.environ.get("HARNESS_REPO")
-    if not root:
-        raise RuntimeError("HARNESS_REPO is not set")
-    return root
-'''
-    
 def _safe(rel, root=None):
     if not root:
         raise ValueError("root is required")

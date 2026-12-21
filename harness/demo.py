@@ -1,4 +1,3 @@
-import os
 import sys
 
 from harness.agent import run_agent
