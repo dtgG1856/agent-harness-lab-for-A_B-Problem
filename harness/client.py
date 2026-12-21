@@ -15,16 +15,17 @@ class ChatResult:
 
 
 class ModelClient:
-    def __init__(self, provider=None, base_url=None, api_key=None, model=None):
-        self.provider = provider or os.environ.get("HARNESS_PROVIDER", "llamacpp")
+    def __init__(self, provider=None, base_url=None, api_key=None, model=None, cfg=None):
+        c = (cfg or {}).get("client") or {}
+        self.provider = provider or os.environ.get("HARNESS_PROVIDER") or c.get("provider") or "llamacpp"
         if self.provider == "deepseek":
-            self.base_url = base_url or "https://api.deepseek.com"
-            self.api_key = api_key or os.environ.get("DEEPSEEK_API_KEY", "")
-            self.model = model or "deepseek-flash"
+            self.base_url = base_url or os.environ.get("HARNESS_BASE_URL") or c.get("base_url") or "https://api.deepseek.com"
+            self.api_key = api_key or os.environ.get("DEEPSEEK_API_KEY") or c.get("api_key") or ""
+            self.model = model or os.environ.get("HARNESS_MODEL") or c.get("model") or "deepseek-flash"
         else:
-            self.base_url = base_url or os.environ.get("HARNESS_BASE_URL", "http://127.0.0.1:8080/v1")
-            self.api_key = api_key or os.environ.get("HARNESS_API_KEY", "llama")
-            self.model = model or os.environ.get("HARNESS_MODEL") or self._auto_model()
+            self.base_url = base_url or os.environ.get("HARNESS_BASE_URL") or c.get("base_url") or "http://127.0.0.1:8080/v1"
+            self.api_key = api_key or os.environ.get("HARNESS_API_KEY") or c.get("api_key") or "llama"
+            self.model = model or os.environ.get("HARNESS_MODEL") or c.get("model") or self._auto_model()
         self._client = OpenAI(base_url=self.base_url, api_key=self.api_key, timeout=300)
 
     def _auto_model(self):

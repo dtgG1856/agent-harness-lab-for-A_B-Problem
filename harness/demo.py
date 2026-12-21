@@ -12,10 +12,11 @@ def main():
         limit_double 中限制小数输出的位数。"
     trace = Trace("runs/demo/trace.jsonl")
     cfg = load_config()
+    client = ModelClient(cfg=cfg)
     system = system_prompt(cfg, None)
     root = repo_path(cfg)
     try:
-        result = run_agent(prompt, ModelClient(), system=system, root=root, emit=trace.write)
+        result = run_agent(prompt, client, system=system, root=root, emit=trace.write)
     finally:
         trace.close()
     print("\n=== 回答 ===")

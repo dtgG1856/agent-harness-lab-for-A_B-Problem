@@ -34,10 +34,10 @@ def main():
         print('usage: python -m harness.cli "你的问题"', file=sys.stderr)
         sys.exit(2)
 
-    client = ModelClient(provider=args.provider)
+    cfg = load_config(args.config)
+    client = ModelClient(provider=args.provider, cfg=cfg)
     DEFAULT_SYSTEM = "You are a helpful model. Answer the user's question."
 
-    cfg = load_config(args.config)
     system = args.system or system_prompt(cfg, DEFAULT_SYSTEM)
     messages = [
         {"role": "system", "content": system},

@@ -4,3 +4,10 @@ agent:
     Respond to the user's question in the same language as the user's prompt.
 
 repo:
+
+client:
+  provider:
+  base_url:
+  model:
+  api_key:
+  
