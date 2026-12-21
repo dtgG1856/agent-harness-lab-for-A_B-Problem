@@ -1,6 +1,6 @@
 # agent-harness-lab-for-A_B-Problem
 
-一个面向 [A_B-Problem](https://github.com/dtgG1856/A_B-Problem) 的**最小 Coding Agent harness Demo**。
+一个面向 [A_B-Problem](https://github.com/dtgG1856/A_B-Problem) 的**最小 Agent harness Demo**。
 
 > 这是 demo，不是通用 Agent 框架：没有 sandbox、写文件、评测、WebUI。用于理解 LLM 推理、
 > 工具调用、上下文 trace、配置与基础工程。
