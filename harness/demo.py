@@ -1,9 +1,10 @@
 import sys
 
-from harness.agent import run_agent
+from harness.agent import run_agent, DEFAULT_SYSTEM
 from harness.client import ModelClient
 from harness.trace import Trace
 from harness.config import load_config, system_prompt, repo_path
+from harness.skills import discover, index_text, SKILLS_DIR
 
 
 def main():
@@ -13,10 +14,15 @@ def main():
     trace = Trace("runs/demo/trace.jsonl")
     cfg = load_config()
     client = ModelClient(cfg=cfg)
-    system = system_prompt(cfg, None)
     root = repo_path(cfg)
+    system = system_prompt(cfg, DEFAULT_SYSTEM)
+    found = discover(SKILLS_DIR)
+    if found:
+        system += "\n\n可用 skills：\n" + index_text(found) + \
+                "\n需要时调用 load_skill(name) 加载 SKILL.md；参考资料用 load_skill(name, file=\"references/xxx.md\")。"
     try:
-        result = run_agent(prompt, client, system=system, root=root, emit=trace.write)
+        result = run_agent(prompt, client, system=system, root=root,
+                   skills_dir=str(SKILLS_DIR), emit=trace.write)
     finally:
         trace.close()
     print("\n=== 回答 ===")

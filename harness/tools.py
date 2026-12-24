@@ -1,4 +1,8 @@
 import os, re
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from pathlib import Path
 
 MAX_LINES = 200
 MAX_GREP_MATCHES = 50
@@ -6,6 +10,12 @@ MAX_CHARS = 4000
 
 def add(a, b):
     return str(a + b)
+
+def now_time(tz=None):
+    """当前时间，ISO 8601；tz 为 IANA 时区名，省略则用系统本地时区。"""
+    if tz:
+        return datetime.now(ZoneInfo(tz)).isoformat()
+    return datetime.now().astimezone().isoformat()
 
 def _safe(rel, root=None):
     if not root:
@@ -69,6 +79,23 @@ def grep(pattern, path=".", root=None):
             continue
     return "\n".join(hits)[:MAX_CHARS] if hits else "no matches"
 
+def load_skill(name, file="SKILL.md", skills_dir=None):
+    if not skills_dir:
+        return "ERROR: skills_dir is not set"
+    base = Path(skills_dir).resolve()
+    if not name or "/" in name or "\\" in name or name in (".", ".."):
+        return "ERROR: invalid skill name"
+    skill_dir = (base / name).resolve()
+    if skill_dir.parent != base or not skill_dir.is_dir():
+        return "ERROR: skill not found"
+    target = (skill_dir / file).resolve()
+    if not target.is_relative_to(skill_dir) or not target.is_file():
+        return "ERROR: skill file not found"
+    try:
+        return target.read_text(encoding="utf-8")[:MAX_CHARS]
+    except OSError as e:
+        return f"ERROR: {e}"
+
 
 TOOLS = [
     {"type": "function", "function": {
@@ -94,13 +121,30 @@ TOOLS = [
                            "pattern": {"type": "string"},
                            "path": {"type": "string", "description": "目录或文件，默认 ."}},
                        "required": ["pattern"]}}},
+    {"type": "function", "function": {
+        "name": "now_time",
+        "description": "获取当前的日期、时间和时区（ISO 8601）。当问题涉及“现在/今天/明天/几点”等当前时间时调用，不要自己猜。",
+        "parameters": {"type": "object",
+                       "properties": {
+                           "tz": {"type": "string", "description": "IANA 时区，比如 Asia/Shanghai；不传则用系统本地时区"}},
+                       "required": []}}},
+    {"type": "function", "function": {
+        "name": "load_skill",
+        "description": "按需加载 skill 的说明或参考资料。先看系统提示里的 skill 索引，需要时调用。",
+        "parameters": {"type": "object",
+                       "properties": {
+                           "name": {"type": "string", "description": "skill 名称"},
+                           "file": {"type": "string",
+                                    "description": "按需加载 skill 的说明或参考资料。file 默认 SKILL.md；通常只传 name。",}},
+                       "required": ["name"]}}},
 ]
 
-FUNCS = {"add": add, "read_file": read_file, "grep": grep}
+FUNCS = {"add": add, "read_file": read_file, "grep": grep,
+         "now_time": now_time, "load_skill": load_skill}
 
 _TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool}
 
-def dispatch(name, arguments, root=None):
+def dispatch(name, arguments, root=None, skills_dir=None):
     """把模型的 tool_call 派发到具体函数；出错时返回 ERROR 字符串，不抛异常。"""
     tool = next((t for t in TOOLS if t["function"]["name"] == name), None)
     if tool is None or name not in FUNCS:
@@ -122,6 +166,8 @@ def dispatch(name, arguments, root=None):
     try:
         if name in ("read_file", "grep"):
             return FUNCS[name](**arguments, root=root)
+        if name == "load_skill":
+            return FUNCS[name](**arguments, skills_dir=skills_dir)
         return FUNCS[name](**arguments)
     except Exception as e:
         return f"ERROR: {e}"

@@ -2,6 +2,8 @@ import json
 import os
 import time
 
+from datetime import datetime
+
 
 class Trace:
     def __init__(self, path: str):
@@ -10,7 +12,10 @@ class Trace:
         self._f = open(path, "a", encoding="utf-8")
 
     def write(self, event: dict):
-        event = {**event, "ts": time.time()}
+        now = datetime.now().astimezone()
+        event = {**event,
+                 "ts": now.timestamp(),
+                 "ts_iso": now.isoformat(timespec="milliseconds")}
         self._f.write(json.dumps(event, ensure_ascii=False) + "\n")
         self._f.flush()
 

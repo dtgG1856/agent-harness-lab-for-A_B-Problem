@@ -7,11 +7,13 @@
 
 ## 现在的功能
 
-- **模型客户端**：`llama.cpp` / `DeepSeek`（OpenAI 兼容），支持 `chat` 与流式 `chat_stream`，记录 usage 与 timings；`provider/base_url/model/api_key` 可从 config 的 `client` 段读取。
-- **Agent 工具循环**：`run_agent` — 工具 `read_file`（行号区间）、`grep`、`add`；`max_steps` 上限；
-  并行安全的工具（`add/read_file/grep`）会并发执行；
-- **单轮流式 CLI**：`python -m harness.cli "问题"`，支持 `--provider --system --config --no-stream --temperature`；
-- **事件 trace**：JSONL（`run_start / llm_request / llm_result / tool_call / tool_result / run_end`）；
+- **Agent 工具循环**：`run_agent` — 工具 `read_file`（行号区间）、`grep`、`add`、`now_time`、`load_skill`；`max_steps` 上限；
+  并行安全的工具会并发执行；
+- **Skills**：`skills/<name>/SKILL.md`（frontmatter + 正文）；system prompt 只放名称+描述，模型按需调用
+  `load_skill` 加载正文或 `references/`；当前示例：`skills/a-b-problem`；
+- **单轮流式 CLI**：`python -m harness.cli "问题"`，支持 `--provider --system --config --no-stream --temperature`
+  （CLI 不带 tools；工具循环用 `harness.demo`）；
+- **事件 trace**：JSONL（`run_start / step_start / llm_request / llm_result / tool_call / tool_result / run_end`）；
 - **YAML 配置**：`config.yaml`（默认，提交）+ `config.local.yaml`（个人，gitignore）；
 - **测试 / CI / pre-commit**：`pytest`、GitHub Actions、`.githooks/pre-commit`。
 
@@ -88,12 +90,18 @@ python -m pytest -q                               # 单元测试（不需要 GPU
 git config core.hooksPath .githooks
 ```
 
+skill 运行示例：
+
+```bash
+python -m harness.demo "根据 a-b-problem 这个 skill，回答：limit_double 保留几位小数？"
+```
+
 ## 命令一览
 
 | 命令 | 作用 |
 |---|---|
-| `python -m harness.cli "..."` | 单轮流式对话（+ timings） |
-| `python -m harness.demo [prompt]` | Agent 工具循环 demo |
+| `python -m harness.cli "..."` | 单轮流式对话，无 tools（+ timings） |
+| `python -m harness.demo [prompt]` | Agent 工具循环 demo（含 skills/load_skill） |
 | `python -m pytest -q` | 单元测试 |
 | `git config core.hooksPath .githooks` | 启用 pre-commit |
 
@@ -105,15 +113,40 @@ config.yaml + config.local.yaml
             ▼
           cfg ──┬── system_prompt / repo_path
                 ├── ModelClient(cfg=cfg) ──────► llama.cpp / DeepSeek
-                └── run_agent(system, root, emit)（demo）
-cli.py ── ModelClient(cfg=cfg) 单轮流式
+                └── discover(skills/) → name+description 索引 → system prompt
+demo.py ── run_agent(system, root, skills_dir, emit)
+                ├── client.chat(tools=TOOLS)
+                ├── tools: read_file / grep / add / now_time / load_skill
+                └── trace.py → runs/demo/trace.jsonl
+cli.py ── ModelClient(cfg=cfg) 单轮流式（无 tools）
+
 ```
 - `harness/client.py`：`ModelClient(..., cfg=cfg).chat()` → `ChatResult(...)`；
   `cfg["client"]` 的 provider/base_url/model/api_key 会被读取（环境变量可覆盖）；
-- `harness/tools.py`：工具 schema + `dispatch(name, args, root)`；**root 显式传入**（`_safe` 用 `commonpath` 防逃逸）；
-- `harness/agent.py`：`run_agent(prompt, client, *, max_steps=12, system, root, emit)`；
-- `harness/config.py`：`system_prompt(cfg, fallback)`、`repo_path(cfg)`；
-- `harness/trace.py`：`Trace(path).write(event)`，每次事件加 `ts`。
+- `harness/skills.py`：`SKILLS_DIR`、`discover(skills_dir)`、`index_text(skills)`；
+- `harness/tools.py`：工具 schema + `dispatch(name, args, root, skills_dir)`；
+  只读工具（`read_file`/`grep`/`add`/`now_time`/`load_skill`）可并发；
+- `harness/agent.py`：`run_agent(prompt, client, *, max_steps=12, system, root, skills_dir, emit)`；
+- `harness/trace.py`：`Trace(path).write(event)`，每次事件加 `ts`；
+- `skills/`：`skills/a-b-problem/SKILL.md` + `references/`。
+
+## Skills
+
+```
+skills/
+└── a-b-problem/
+    ├── SKILL.md
+    └── references/
+        ├── api.md
+        └── edge-cases.md
+```
+
+- `SKILL.md` 必须有 YAML frontmatter：`name` 和 `description`；
+- `name` 只能包含小写字母、数字、连字符（≤64 字符，无首尾/连续连字符），目录名与 `name` 一致；
+- 正文写“何时使用、仓库地图、构建/测试、改动流程”，细节放进 `references/`；
+- 系统提示只放 `name: description` 索引；模型需要时调用 `load_skill(name)`，读参考文件用
+  `load_skill(name, file="references/api.md")`；
+- `.gitignore` 只跟踪 `skills/a-b-problem/`，其他研究用 skill 留在本地。
 
 ## 环境变量（可选，覆盖 config）
 
@@ -133,6 +166,11 @@ cli.py ── ModelClient(cfg=cfg) 单轮流式
 - sandbox / shell 执行、`write_file`/`apply_patch`、`run_tests`、`glob`、`ask_user`；
 - eval（`tasks/`、`run_eval.py`、pass@1）、WebUI、上下文压缩；
 - 多 agent / memory。
+
+## 已知限制
+
+- 小模型（如 Qwen3-8B）在问题未提到 skill 时可能不调用 `load_skill`；即使加载了 skill，也可能回到通用知识作答；
+- 目前只有只读工具，没有 sandbox、写文件、评测与 WebUI。
 
 ## 相关
 

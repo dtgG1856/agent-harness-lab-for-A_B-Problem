@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from harness.client import ChatResult
 from harness.tools import TOOLS, dispatch
 
-PARALLEL_SAFE = {"add", "read_file", "grep"}   # 无副作用，可并发
+PARALLEL_SAFE = {"add", "read_file", "grep", "now_time"}
 MAX_WORKERS = 4
 
 
@@ -17,17 +17,20 @@ class RunResult:
     last: ChatResult | None
 
 
-def _execute(tc, args, root):
+def _execute(tc, args, root, skills_dir=None):
     if args is None:
         return "ERROR: invalid JSON arguments"
-    return dispatch(tc["function"]["name"], args, root=root)
+    return dispatch(tc["function"]["name"], args, root=root, skills_dir=skills_dir)
 
+DEFAULT_SYSTEM = "你是一个 Agent。工具有 add、read_file、grep、now_time， \
+    请自行阅读 description。如果有数据权威性需求，优先调用工具。"
 
-def run_agent(prompt, client, *, max_steps=12, emit=None, system=None, root=None):
+def run_agent(prompt, client, *, max_steps=12, emit=None, system=None,
+               root=None, skills_dir=None):
     emit = emit or (lambda e: None)
     messages = [
         {"role": "system",
-         "content": system or "你是一个 Agent。工具有 add、read_file、grep，请自行阅读 description。遇到计算问题时优先调用工具。"},
+         "content": system or DEFAULT_SYSTEM},
         {"role": "user", "content": prompt},
     ]
     emit({
@@ -73,9 +76,9 @@ def run_agent(prompt, client, *, max_steps=12, emit=None, system=None, root=None
         # 2) 全部是并行安全工具 → 并发；否则（写/执行类）串行
         if all(tc["function"]["name"] in PARALLEL_SAFE for tc, _ in prepared):
             with ThreadPoolExecutor(max_workers=min(MAX_WORKERS, len(prepared))) as pool:
-                outputs = list(pool.map(lambda p: _execute(p[0], p[1], root), prepared))
+                outputs = list(pool.map(lambda p: _execute(p[0], p[1], root, skills_dir), prepared))
         else:
-            outputs = [_execute(tc, args, root) for tc, args in prepared]
+            outputs = [_execute(tc, args, root, skills_dir) for tc, args in prepared]
 
         # 3) 按原顺序回填（每个 tool_call 都必须有一条 tool 消息）
         for (tc, _), out in zip(prepared, outputs):

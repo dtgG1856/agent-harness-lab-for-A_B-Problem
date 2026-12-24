@@ -22,3 +22,20 @@ def test_missing_root():
 def test_root_override(tmp_path):
     (tmp_path / "b.cpp").write_text("int y;\n", encoding="utf-8")
     assert tools.dispatch("read_file", {"path": "b.cpp"}, root=str(tmp_path)).startswith("1: int y;")
+
+def test_now_time():
+    from datetime import datetime
+    out = tools.dispatch("now_time", {})
+    datetime.fromisoformat(out)
+    utc = tools.dispatch("now_time", {"tz": "UTC"})
+    assert datetime.fromisoformat(utc).utcoffset().total_seconds() == 0
+
+def test_load_skill(tmp_path):
+    d = tmp_path / "demo"; d.mkdir()
+    (d / "SKILL.md").write_text("hello", encoding="utf-8")
+    (d / "references").mkdir()
+    (d / "references" / "api.md").write_text("api", encoding="utf-8")
+    assert "hello" in tools.dispatch("load_skill", {"name": "demo"}, skills_dir=str(tmp_path))
+    assert "api" in tools.dispatch("load_skill", {"name": "demo", "file": "references/api.md"}, skills_dir=str(tmp_path))
+    assert tools.dispatch("load_skill", {"name": "demo", "file": "../x"}, skills_dir=str(tmp_path)).startswith("ERROR")
+    assert tools.dispatch("load_skill", {"name": "nope"}, skills_dir=str(tmp_path)).startswith("ERROR")
