@@ -2,6 +2,11 @@ import os, re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+import json
+import time
+from urllib.parse import quote
+import requests
+
 from pathlib import Path
 
 MAX_LINES = 200
@@ -96,6 +101,54 @@ def load_skill(name, file="SKILL.md", skills_dir=None):
     except OSError as e:
         return f"ERROR: {e}"
 
+_TETRA_CACHE = {}
+
+def tetra_league(user):
+    """查询 TETR.IO 用户的 TETRA LEAGUE 摘要（TETRA CHANNEL API）。"""
+    try:
+        name = (user or "").strip().lower()
+        if not name:
+            return "ERROR: user is required"
+
+        now = time.time()
+        hit = _TETRA_CACHE.get(name)
+        if hit and hit["until"] > now:
+            return json.dumps(hit["data"], ensure_ascii=False)
+
+        url = f"https://ch.tetr.io/api/users/{quote(name, safe='')}/summaries/league"
+        resp = requests.get(url, timeout=10,
+                            headers={"User-Agent": "agent-harness-lab/0.1"})
+        if resp.status_code == 404:
+            return f"ERROR: TETR.IO user not found: {name}"
+        if resp.status_code >= 400:
+            return f"ERROR: TETRA CHANNEL HTTP {resp.status_code}"
+        payload = resp.json()
+        if not payload.get("success"):
+            return f"ERROR: TETRA CHANNEL: {json.dumps(payload.get('error'), ensure_ascii=False)}"
+
+        d = payload.get("data") or {}
+        keys = ["rank", "bestrank", "tr", "glicko", "rd", "gxe",
+                "apm", "pps", "vs", "gamesplayed", "gameswon",
+                "standing", "standing_local", "percentile", "decaying",
+                "next_rank", "prev_rank"]
+        data = {k: d[k] for k in keys if d.get(k) is not None}
+        data["user"] = name
+
+        cache = payload.get("cache") or {}
+        until = cache.get("cached_until") or (now + 300)
+        _TETRA_CACHE[name] = {"until": until, "data": data}
+
+        pps = d.get("pps")
+        if pps:
+            if d.get("apm") is not None:
+                data["apm_x"] = f"{d['apm'] / pps / 24:.2f}"
+            if d.get("vs") is not None:
+                data["vs_x"] = f"{d['vs'] * 3 / 5 / pps / 24:.2f}"
+                
+        return json.dumps(data, ensure_ascii=False)
+    except Exception as e:
+        return f"ERROR: {e}"
+
 
 TOOLS = [
     {"type": "function", "function": {
@@ -137,10 +190,18 @@ TOOLS = [
                            "file": {"type": "string",
                                     "description": "按需加载 skill 的说明或参考资料。file 默认 SKILL.md；通常只传 name。",}},
                        "required": ["name"]}}},
+    {"type": "function", "function": {
+        "name": "tetra_league",
+        "description": "查询 TETR.IO 用户的 TETRA LEAGUE 段位/TR/Glicko/APM/PPS/VS 等统计。需要 TETR.IO 排名数据时调用。",
+        "parameters": {"type": "object",
+                       "properties": {
+                           "user": {"type": "string", "description": "TETR.IO 用户名或用户 ID"}},
+                       "required": ["user"]}}},
 ]
 
 FUNCS = {"add": add, "read_file": read_file, "grep": grep,
-         "now_time": now_time, "load_skill": load_skill}
+         "now_time": now_time, "load_skill": load_skill,
+         "tetra_league": tetra_league}
 
 _TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool}
 

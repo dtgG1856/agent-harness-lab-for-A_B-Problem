@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from harness.client import ChatResult
 from harness.tools import TOOLS, dispatch
 
-PARALLEL_SAFE = {"add", "read_file", "grep", "now_time"}
+PARALLEL_SAFE = {"add", "read_file", "grep", "now_time", "load_skill", "tetra_league"}
 MAX_WORKERS = 4
 
 

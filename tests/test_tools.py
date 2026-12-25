@@ -39,3 +39,44 @@ def test_load_skill(tmp_path):
     assert "api" in tools.dispatch("load_skill", {"name": "demo", "file": "references/api.md"}, skills_dir=str(tmp_path))
     assert tools.dispatch("load_skill", {"name": "demo", "file": "../x"}, skills_dir=str(tmp_path)).startswith("ERROR")
     assert tools.dispatch("load_skill", {"name": "nope"}, skills_dir=str(tmp_path)).startswith("ERROR")
+
+def test_tetra_league(monkeypatch):
+    import json
+    from harness import tools
+
+    class FakeResp:
+        status_code = 200
+        def json(self):
+            return {"success": True,
+                    "cache": {"cached_until": 9e9},
+                    "data": {"rank": "X", "tr": 24194, "gamesplayed": 100,
+                             "apm": 155.08, "pps": 2.76, "vs": 319.44}}
+
+    def fake_get(url, **kw):
+        assert "/summaries/league" in url
+        return FakeResp()
+
+    monkeypatch.setattr(tools.requests, "get", fake_get)
+    tools._TETRA_CACHE.clear()
+    out = tools.dispatch("tetra_league", {"user": "SomeUser"})
+    data = json.loads(out)
+    assert data["rank"] == "X" and data["user"] == "someuser"
+    assert data["apm_x"] == "2.34"
+    assert data["vs_x"] == "2.89"
+
+def test_tetra_league_without_pps(monkeypatch):
+    import json
+    from harness import tools
+
+    class FakeResp:
+        status_code = 200
+        def json(self):
+            return {"success": True,
+                    "cache": {"cached_until": 9e9},
+                    "data": {"rank": "X+", "apm": 155.08, "vs": 319.44}}
+
+    monkeypatch.setattr(tools.requests, "get", lambda url, **kw: FakeResp())
+    tools._TETRA_CACHE.clear()
+    data = json.loads(tools.dispatch("tetra_league", {"user": "NoPps"}))
+    assert "apm_x" not in data
+    assert "vs_x" not in data
