@@ -7,9 +7,9 @@
 
 ## 现在的功能
 
-- **Agent 工具循环**：`run_agent` — 工具 `read_file`（行号区间）、`grep`、`add`、`now_time`、`load_skill`；`max_steps` 上限；
-  并行安全的工具会并发执行；
+- **Agent 工具循环**：`run_agent` — 工具 `read_file`（行号区间）、`grep`、`add`、`now_time`、`load_skill`、`tetra_league`；`max_steps` 上限；并行安全的工具会并发执行；
 - **Skills**：`skills/<name>/SKILL.md`（frontmatter + 正文）；system prompt 只放名称+描述，模型按需调用
+  `load_skill` 加载正文或 `references/`；当前示例：`skills/a-b-problem`、`skills/tetr-io`；
   `load_skill` 加载正文或 `references/`；当前示例：`skills/a-b-problem`；
 - **单轮流式 CLI**：`python -m harness.cli "问题"`，支持 `--provider --system --config --no-stream --temperature`
   （CLI 不带 tools；工具循环用 `harness.demo`）；
@@ -94,6 +94,7 @@ skill 运行示例：
 
 ```bash
 python -m harness.demo "根据 a-b-problem 这个 skill，回答：limit_double 保留几位小数？"
+python -m harness.demo "根据 tetr-io 这个 skill，查一下我 TETR.IO 的 TETRA LEAGUE 段位（用户名：osk）"
 ```
 
 ## 命令一览
@@ -116,7 +117,7 @@ config.yaml + config.local.yaml
                 └── discover(skills/) → name+description 索引 → system prompt
 demo.py ── run_agent(system, root, skills_dir, emit)
                 ├── client.chat(tools=TOOLS)
-                ├── tools: read_file / grep / add / now_time / load_skill
+                ├── tools: read_file / grep / add / now_time / load_skill / tetra_league
                 └── trace.py → runs/demo/trace.jsonl
 cli.py ── ModelClient(cfg=cfg) 单轮流式（无 tools）
 
@@ -125,20 +126,24 @@ cli.py ── ModelClient(cfg=cfg) 单轮流式（无 tools）
   `cfg["client"]` 的 provider/base_url/model/api_key 会被读取（环境变量可覆盖）；
 - `harness/skills.py`：`SKILLS_DIR`、`discover(skills_dir)`、`index_text(skills)`；
 - `harness/tools.py`：工具 schema + `dispatch(name, args, root, skills_dir)`；
-  只读工具（`read_file`/`grep`/`add`/`now_time`/`load_skill`）可并发；
+  只读工具（`read_file`/`grep`/`add`/`now_time`/`load_skill`/`tetra_league`）可并发；
 - `harness/agent.py`：`run_agent(prompt, client, *, max_steps=12, system, root, skills_dir, emit)`；
 - `harness/trace.py`：`Trace(path).write(event)`，每次事件加 `ts`；
-- `skills/`：`skills/a-b-problem/SKILL.md` + `references/`。
+- `skills/`：`skills/a-b-problem/`、`skills/tetr-io/`
 
 ## Skills
 
 ```
 skills/
-└── a-b-problem/
+├── a-b-problem/
+│   ├── SKILL.md
+│   └── references/
+│       ├── api.md
+│       └── edge-cases.md
+└── tetr-io/
     ├── SKILL.md
     └── references/
-        ├── api.md
-        └── edge-cases.md
+        └── ranks.md
 ```
 
 - `SKILL.md` 必须有 YAML frontmatter：`name` 和 `description`；
@@ -146,7 +151,15 @@ skills/
 - 正文写“何时使用、仓库地图、构建/测试、改动流程”，细节放进 `references/`；
 - 系统提示只放 `name: description` 索引；模型需要时调用 `load_skill(name)`，读参考文件用
   `load_skill(name, file="references/api.md")`；
-- `.gitignore` 只跟踪 `skills/a-b-problem/`，其他研究用 skill 留在本地。
+- `.gitignore` 只跟踪 `skills/a-b-problem/` 和 `skills/tetr-io/`，其他研究用 skill 留在本地。
+
+### TETR.IO / TETRA LEAGUE
+
+- `tetra_league(user)` 调用 TETRA CHANNEL API（`https://ch.tetr.io/api`，无需账号）；不要调用主游戏 API；
+- 遵守 API 的缓存（约 5 分钟）与限速；返回 `rank`、`tr`、`glicko`、`rd`、`gxe`、`apm`、`pps`、`vs` 等，
+  并附带 `apm_x`、`vs_x`（`apm/pps/24`、`vs*3/5/pps/24` 的两位小数值）；
+- 术语解释与展示规则在 `skills/tetr-io/SKILL.md`：
+  **APM = Attack Per Minute，PPS = Pieces Per Second，VS = Versus Score**。
 
 ## 环境变量（可选，覆盖 config）
 
@@ -171,6 +184,8 @@ skills/
 
 - 小模型（如 Qwen3-8B）在问题未提到 skill 时可能不调用 `load_skill`；即使加载了 skill，也可能回到通用知识作答；
 - 目前只有只读工具，没有 sandbox、写文件、评测与 WebUI。
+- Qwen3-8B 即使在提示中点名 skill，也可能不调用 `load_skill`（会直接调 `tetra_league`）；DeepSeek V4.1 Flash 1214 会先加载 skill。
+  小模型需要 harness 侧自动加载 skill 或工具 gating，待做。
 
 ## 相关
 

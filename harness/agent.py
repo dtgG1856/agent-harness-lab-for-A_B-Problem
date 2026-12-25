@@ -22,7 +22,7 @@ def _execute(tc, args, root, skills_dir=None):
         return "ERROR: invalid JSON arguments"
     return dispatch(tc["function"]["name"], args, root=root, skills_dir=skills_dir)
 
-DEFAULT_SYSTEM = "你是一个 Agent。工具有 add、read_file、grep、now_time， \
+DEFAULT_SYSTEM = "你是一个 Agent。工具有 add、read_file、grep、now_time、load_skill、tetra_league， \
     请自行阅读 description。如果有数据权威性需求，优先调用工具。"
 
 def run_agent(prompt, client, *, max_steps=12, emit=None, system=None,
