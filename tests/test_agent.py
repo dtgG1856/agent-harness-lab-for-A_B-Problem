@@ -86,3 +86,20 @@ def test_parallel_tool_calls():
     tool_msgs = [m for m in c.requests[1] if m.get("role") == "tool"]
     assert [m["content"] for m in tool_msgs] == ["3", "7"]
     assert [e["event"] for e in events].count("tool_result") == 2
+
+
+def test_disabled_tool():
+    tool_call = {"id": "c1", "type": "function",
+                 "function": {"name": "add", "arguments": json.dumps({"a": 1, "b": 2})}}
+    client = FakeClient([
+        make_result({"role": "assistant", "content": None, "tool_calls": [tool_call]}, "tool_calls"),
+        make_result({"role": "assistant", "content": "done"}, "stop"),
+    ])
+    events = []
+    result = run_agent("x", client, emit=events.append, disabled_tools={"add"})
+
+    req = next(e for e in events if e["event"] == "llm_request")
+    assert "add" not in req["tools"]
+    tool_msgs = [m for m in client.requests[1] if m.get("role") == "tool"]
+    assert tool_msgs and tool_msgs[0]["content"].startswith("ERROR: tool 'add' is disabled")
+    assert result.final == "done"

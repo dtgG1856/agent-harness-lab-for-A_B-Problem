@@ -9,3 +9,6 @@ config.local.yaml
 /skills/*
 !/skills/a-b-problem/
 !/skills/tetr-io/
+/eval/tasks/*
+!/eval/tasks/a-b-problem.jsonl
+!/eval/tasks/tetr-io.jsonl

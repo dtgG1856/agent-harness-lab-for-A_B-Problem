@@ -1,16 +1,20 @@
 # agent-harness-lab-for-A_B-Problem
 
-一个面向 [A_B-Problem](https://github.com/dtgG1856/A_B-Problem) 的**最小 Agent harness Demo**。
+一个从 [A_B-Problem](https://github.com/dtgG1856/A_B-Problem) 起步的最小 Agent harness demo，
+当前用于 **personal intelligence** 实验：本地/私有模型、按需 skills、可验证评测。
 
-> 这是 demo，不是通用 Agent 框架：没有 sandbox、写文件、评测、WebUI。用于理解 LLM 推理、
-> 工具调用、上下文 trace、配置与基础工程。
+> Repo: `agent-harness-lab-for-A_B-Problem`
+>
+> 这是 demo/研究原型，不是通用 Agent 框架：当前包含工具循环、skills、trace、配置与 eval；
+> 还没有 sandbox、写文件、WebUI。
 
 ## 现在的功能
 
 - **Agent 工具循环**：`run_agent` — 工具 `read_file`（行号区间）、`grep`、`add`、`now_time`、`load_skill`、`tetra_league`；`max_steps` 上限；并行安全的工具会并发执行；
 - **Skills**：`skills/<name>/SKILL.md`（frontmatter + 正文）；system prompt 只放名称+描述，模型按需调用
   `load_skill` 加载正文或 `references/`；当前示例：`skills/a-b-problem`、`skills/tetr-io`；
-  `load_skill` 加载正文或 `references/`；当前示例：`skills/a-b-problem`；
+- **Eval**：`eval/run_eval.py` 批量运行 JSONL 任务，记录 pass@1、skill_loaded、steps、tokens；
+  支持 `--no-skills`、`--disable-tools`、`--repeat`；
 - **单轮流式 CLI**：`python -m harness.cli "问题"`，支持 `--provider --system --config --no-stream --temperature`
   （CLI 不带 tools；工具循环用 `harness.demo`）；
 - **事件 trace**：JSONL（`run_start / step_start / llm_request / llm_result / tool_call / tool_result / run_end`）；
@@ -41,6 +45,7 @@ client:
   provider: deepseek
   api_key: 'sk-...'
   model: deepseek-flash
+  base_url: https://api.deepseek.com
 ```
 
 也可以临时用环境变量覆盖（优先级见下）：
@@ -65,10 +70,12 @@ client:
   provider: llamacpp
   base_url: http://127.0.0.1:8080/v1
   model: qwen3-8b
+  api_key: llamacpp
   # 用 DeepSeek 时改成：
   # provider: deepseek
   # api_key: 'sk-...'
   # model: deepseek-flash
+  # base_url: https://api.deepseek.com
 ```
 
 也可以用环境变量 `HARNESS_REPO`（优先级：`config` > `HARNESS_REPO` 兜底）。
@@ -97,6 +104,13 @@ python -m harness.demo "根据 a-b-problem 这个 skill，回答：limit_double 
 python -m harness.demo "根据 tetr-io 这个 skill，查一下我 TETR.IO 的 TETRA LEAGUE 段位（用户名：osk）"
 ```
 
+eval 运行示例：
+
+```bash
+python -m eval.run_eval --tasks eval/tasks/a-b-problem.jsonl --repeat 1 --provider deepseek
+python -m eval.run_eval --tasks eval/tasks/tetr-io.jsonl --repeat 1 --provider deepseek --disable-tools tetra_league
+```
+
 ## 命令一览
 
 | 命令 | 作用 |
@@ -105,6 +119,7 @@ python -m harness.demo "根据 tetr-io 这个 skill，查一下我 TETR.IO 的 T
 | `python -m harness.demo [prompt]` | Agent 工具循环 demo（含 skills/load_skill） |
 | `python -m pytest -q` | 单元测试 |
 | `git config core.hooksPath .githooks` | 启用 pre-commit |
+| `python -m eval.run_eval --tasks ...` | 批量评测（pass@1、skill_loaded、steps、tokens） |
 
 ## 架构
 
@@ -127,9 +142,10 @@ cli.py ── ModelClient(cfg=cfg) 单轮流式（无 tools）
 - `harness/skills.py`：`SKILLS_DIR`、`discover(skills_dir)`、`index_text(skills)`；
 - `harness/tools.py`：工具 schema + `dispatch(name, args, root, skills_dir)`；
   只读工具（`read_file`/`grep`/`add`/`now_time`/`load_skill`/`tetra_league`）可并发；
-- `harness/agent.py`：`run_agent(prompt, client, *, max_steps=12, system, root, skills_dir, emit)`；
+- `harness/agent.py`：`run_agent(prompt, client, *, max_steps=12, system, root, skills_dir, disabled_tools, emit)`；
 - `harness/trace.py`：`Trace(path).write(event)`，每次事件加 `ts`；
-- `skills/`：`skills/a-b-problem/`、`skills/tetr-io/`
+- `skills/`：`skills/a-b-problem/`、`skills/tetr-io/`；
+- `eval/run_eval.py`：JSONL 任务 × repeat；结果与 trace 写入 `runs/eval/<timestamp>/`（`runs/` 已 gitignore）。
 
 ## Skills
 
@@ -156,10 +172,38 @@ skills/
 ### TETR.IO / TETRA LEAGUE
 
 - `tetra_league(user)` 调用 TETRA CHANNEL API（`https://ch.tetr.io/api`，无需账号）；不要调用主游戏 API；
-- 遵守 API 的缓存（约 5 分钟）与限速；返回 `rank`、`tr`、`glicko`、`rd`、`gxe`、`apm`、`pps`、`vs` 等，
+- **遵守 API 的缓存（约 5 分钟）与限速**；返回 `rank`、`tr`、`glicko`、`rd`、`gxe`、`apm`、`pps`、`vs` 等，
   并附带 `apm_x`、`vs_x`（`apm/pps/24`、`vs*3/5/pps/24` 的两位小数值）；
 - 术语解释与展示规则在 `skills/tetr-io/SKILL.md`：
   **APM = Attack Per Minute，PPS = Pieces Per Second，VS = Versus Score**。
+
+## Eval
+
+- 任务：`eval/tasks/a-b-problem.jsonl`（10 题）与 `eval/tasks/tetr-io.jsonl`（6 题术语）；
+- 支持的选项：`--repeat`、`--no-skills`、`--provider/--model/--base-url`、`--disable-tools`；
+- `--disable-tools tetra_league` 会同时从工具 schema 移除并阻止 dispatch，TETR 术语评测不会访问 API；
+- 指标：pass@1、skill_loaded、平均 steps、平均累计 prompt/completion tokens；
+- 结果和 trace 在 `runs/eval/<timestamp>/`，不会被提交。
+
+当前结果（1 repeat；tokens 是同一任务所有步骤的累计平均值）：
+
+| Batch | 模型 | Skills | pass@1 | skill_loaded | avg steps | avg prompt tokens | avg completion tokens |
+|---|---|---|---|---:|---:|---:|---:|---:|
+| A_B Problem | Qwen3-8B | no-skills | 1/10 (10%) | 0/10 | 3.70 | 6,200 | 1,222 |
+| A_B Problem | Qwen3-8B | skills | 7/10 (70%) | 6/10 | 2.40 | 6,299 | 1,166 |
+| A_B Problem | DeepSeek V4.1 Flash | no-skills | 10/10 (100%) | 0/10 | 5.80 | 39,062 | 944 |
+| A_B Problem | DeepSeek V4.1 Flash | skills | 10/10 (100%) | 10/10 | 3.90 | 12,319 | 604 |
+| TETR.IO | Qwen3-8B | no-skills | 1/6 (17%) | 0/6 | 1.67 | 1,548 | 683 |
+| TETR.IO | Qwen3-8B | skills | 6/6 (100%) | 5/6 | 2.00 | 3,455 | 601 |
+| TETR.IO | DeepSeek V4.1 Flash | no-skills | 5/6 (83%) | 0/6 | 3.00 | 11,253 | 1,950 |
+| TETR.IO | DeepSeek V4.1 Flash | skills | 6/6 (100%) | 6/6 | 2.00 | 3,277 | 316 |
+
+说明：
+
+- Qwen3-8B 的 A_B skills 条件有 3 题失败是 **4096 context 截断**（`ab-sin`、`ab-ci`、`ab-xor-or`），不是答案错误；
+- DeepSeek TETR no-skills 的唯一失败是 `GXE`，它把 GXE 误称为 “Global eXpertise Estimate”，skill 纠正为 GLIXARE score；
+- TETR 数据是在 `--disable-tools tetra_league` 可用之前采样的；模型偶尔会主动调用 `tetra_league`。现在的复现命令使用 `--disable-tools tetra_league`，重跑数字可能略有变化；
+- 10/6 题、1 repeat，样本还小；扩大 `--repeat` 后再当作稳定结论。
 
 ## 环境变量（可选，覆盖 config）
 
@@ -177,15 +221,14 @@ skills/
 ## 当前不包含
 
 - sandbox / shell 执行、`write_file`/`apply_patch`、`run_tests`、`glob`、`ask_user`；
-- eval（`tasks/`、`run_eval.py`、pass@1）、WebUI、上下文压缩；
+- WebUI、上下文压缩；
 - 多 agent / memory。
 
 ## 已知限制
 
-- 小模型（如 Qwen3-8B）在问题未提到 skill 时可能不调用 `load_skill`；即使加载了 skill，也可能回到通用知识作答；
-- 目前只有只读工具，没有 sandbox、写文件、评测与 WebUI。
-- Qwen3-8B 即使在提示中点名 skill，也可能不调用 `load_skill`（会直接调 `tetra_league`）；DeepSeek V4.1 Flash 1214 会先加载 skill。
-  小模型需要 harness 侧自动加载 skill 或工具 gating，待做。
+- Qwen3-8B（Contributor 本地 4096 context）有时不加载 skill（A_B：6/10，TETR：5/6），且会重复调用 `load_skill`、把 context 撑爆；需要 harness 侧去重、自动加载或工具 gating；
+- DeepSeek 在 A_B 上即使没有 skill 也能 10/10，但成本高（约 39k 累计 prompt tokens/题）；skill 对强模型主要是效率优化；
+- 目前只有只读工具，没有 sandbox、写文件、WebUI 与上下文压缩。
 
 ## 相关
 

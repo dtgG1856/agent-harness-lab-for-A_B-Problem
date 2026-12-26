@@ -1,0 +1,10 @@
+{"id":"ab-is-int-max","batch":"ab_problem","skill":"a-b-problem","prompt":"在 A_B Problem 仓库里，is_int() 最多能接受多少位数字？","must_contain":["19"]}
+{"id":"ab-is-int-cond","batch":"ab_problem","skill":"a-b-problem","prompt":"在 A_B Problem 仓库里，is_int 的 numcnt 达到多少时返回 false？","must_contain":["20"]}
+{"id":"ab-is-double-max","batch":"ab_problem","skill":"a-b-problem","prompt":"在 A_B Problem 仓库里，is_double() 最多能接受多少位数字？","must_contain":["16"]}
+{"id":"ab-limit-double","batch":"ab_problem","skill":"a-b-problem","prompt":"在 A_B Problem 仓库里，limit_double() 保留几位小数？","must_contain":["6"]}
+{"id":"ab-mod-zero","batch":"ab_problem","skill":"a-b-problem","prompt":"在 A_B Problem 仓库里，/api/mod 在 b=0 时的错误文案是什么？","must_contain":["模数不能为 0"]}
+{"id":"ab-gcd-int64min","batch":"ab_problem","skill":"a-b-problem","prompt":"在 A_B Problem 仓库里，gcd(0, INT64_MIN) 会返回什么？","must_contain":["400","溢出"]}
+{"id":"ab-sin","batch":"ab_problem","skill":"a-b-problem","prompt":"在 A_B Problem 仓库里，/api/sin?a=-.5 返回的 result 值是什么？","must_contain":["-0.479426"]}
+{"id":"ab-smoke","batch":"ab_problem","skill":"a-b-problem","prompt":"在 A_B Problem 仓库里，test/smoke.sh 默认使用哪个端口和 server 路径？","must_contain":["8080","b-ubsan"]}
+{"id":"ab-ci","batch":"ab_problem","skill":"a-b-problem","prompt":"在 A_B Problem 仓库里，Linux CI 使用的 UBSan 选项是什么？","must_contain":["fsanitize=undefined"]}
+{"id":"ab-xor-or","batch":"ab_problem","skill":"a-b-problem","prompt":"在 A_B Problem 仓库里，哪些 /api 端点使用按位运算？","must_contain":["xor","or"]}

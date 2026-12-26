@@ -1,0 +1,6 @@
+{"id":"tetr-apm","batch":"tetr_io","skill":"tetr-io","prompt":"TETR.IO 的 TETRA LEAGUE 中，APM 代表什么？","must_contain":["Attack Per Minute"]}
+{"id":"tetr-pps","batch":"tetr_io","skill":"tetr-io","prompt":"TETR.IO 的 TETRA LEAGUE 中，PPS 代表什么？","must_contain":["Pieces Per Second"]}
+{"id":"tetr-vs","batch":"tetr_io","skill":"tetr-io","prompt":"TETR.IO 的 TETRA LEAGUE 中，VS 代表什么？","must_contain":["Versus Score"]}
+{"id":"tetr-gxe","batch":"tetr_io","skill":"tetr-io","prompt":"TETR.IO 的 TETRA LEAGUE 中，GXE 是什么？","must_contain_any":["GLIXARE","估计胜率"]}
+{"id":"tetr-rank-z","batch":"tetr_io","skill":"tetr-io","prompt":"TETR.IO 的 TETRA LEAGUE 里，rank 为 z 表示什么？","must_contain_any":["未定级","unranked"]}
+{"id":"tetr-percentile","batch":"tetr_io","skill":"tetr-io","prompt":"TETR.IO 的 TETRA LEAGUE 里，percentile = 0.002045 表示前百分之多少？","must_contain_any":["0.205","0.2045","0.2"]}
