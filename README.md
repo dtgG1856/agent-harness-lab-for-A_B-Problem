@@ -15,6 +15,8 @@
   `load_skill` 加载正文或 `references/`；当前示例：`skills/a-b-problem`、`skills/tetr-io`；
 - **Eval**：`eval/run_eval.py` 批量运行 JSONL 任务，记录 pass@1、skill_loaded、steps、tokens；
   支持 `--no-skills`、`--disable-tools`、`--repeat`；
+- **WebUI**：`python -m harness.webui`（FastAPI + 原生单页）；对话 SSE、skills 查看/选择、
+  eval 结果查看、待办 CRUD、系统资源监控；
 - **单轮流式 CLI**：`python -m harness.cli "问题"`，支持 `--provider --system --config --no-stream --temperature`
   （CLI 不带 tools；工具循环用 `harness.demo`）；
 - **事件 trace**：JSONL（`run_start / step_start / llm_request / llm_result / tool_call / tool_result / run_end`）；
@@ -88,6 +90,7 @@ client:
 ```bash
 python -m harness.cli "用一句话解释 KV Cache"    # 单轮流式对话
 python -m harness.demo                            # 工具循环 demo（读 utils.cpp）
+python -m harness.webui                           # 本地 WebUI（默认 127.0.0.1:8000）
 python -m pytest -q                               # 单元测试（不需要 GPU/模型）
 ```
 
@@ -117,6 +120,7 @@ python -m eval.run_eval --tasks eval/tasks/tetr-io.jsonl --repeat 1 --provider d
 |---|---|
 | `python -m harness.cli "..."` | 单轮流式对话，无 tools（+ timings） |
 | `python -m harness.demo [prompt]` | Agent 工具循环 demo（含 skills/load_skill） |
+| `python -m harness.webui [--port 8000]` | 本地 WebUI：对话 / skills / eval / 待办 |
 | `python -m pytest -q` | 单元测试 |
 | `git config core.hooksPath .githooks` | 启用 pre-commit |
 | `python -m eval.run_eval --tasks ...` | 批量评测（pass@1、skill_loaded、steps、tokens） |
@@ -145,7 +149,8 @@ cli.py ── ModelClient(cfg=cfg) 单轮流式（无 tools）
 - `harness/agent.py`：`run_agent(prompt, client, *, max_steps=12, system, root, skills_dir, disabled_tools, emit)`；
 - `harness/trace.py`：`Trace(path).write(event)`，每次事件加 `ts`；
 - `skills/`：`skills/a-b-problem/`、`skills/tetr-io/`；
-- `eval/run_eval.py`：JSONL 任务 × repeat；结果与 trace 写入 `runs/eval/<timestamp>/`（`runs/` 已 gitignore）。
+- `eval/run_eval.py`：JSONL 任务 × repeat；结果与 trace 写入 `runs/eval/<timestamp>/`（`runs/` 已 gitignore）；
+- `harness/webui.py` + `web/index.html`：FastAPI WebUI；SSE 对话、skills、eval 查看、待办 API。
 
 ## Skills
 
@@ -205,6 +210,44 @@ skills/
 - TETR 数据是在 `--disable-tools tetra_league` 可用之前采样的；模型偶尔会主动调用 `tetra_league`。现在的复现命令使用 `--disable-tools tetra_league`，重跑数字可能略有变化；
 - 10/6 题、1 repeat，样本还小；扩大 `--repeat` 后再当作稳定结论。
 
+## WebUI
+
+```bash
+python -m harness.webui
+# 浏览器打开 http://127.0.0.1:8000
+# API 文档：http://127.0.0.1:8000/docs
+```
+
+- **对话**：勾选要启用的 skills（默认全部可用 skill），发送后以 SSE 展示每一步的
+  `reasoning_content`、工具调用、工具结果和最终回复；每次发送是一次独立的 agent run，
+  不保留多轮上下文；当前是步骤级 SSE，不是 token 级流式；
+- **Skills**：列表来自 `skills/*/SKILL.md`（只显示有 description 的条目），可查看正文；
+- **Eval**：只读查看 `eval/tasks/*.jsonl` 和 `runs/eval/*/results.jsonl`；
+  不会从页面启动评测；
+- **待办**：`/api/todos` CRUD，数据保存在 `data/todos.json`（已 gitignore）；
+- **系统**：CPU、内存、显存、GPU 利用率、GPU 温度；每 2 秒轮询，前端保留最近 60 个点画迷你折线；
+  CPU/内存来自 `psutil`，显存/GPU 指标来自 `nvidia-smi`，无 GPU 时显示“不可用”；
+- 其他 API：`/api/skills`、`/api/chat`、`/api/system`、`/api/eval/tasks`、`/api/eval/runs`；
+- 服务默认只监听 `127.0.0.1`，没有登录鉴权；不要直接暴露到公网。
+
+## 数据与隐私
+
+以下内容只在本机生效，`.gitignore` 已排除，不会随仓库同步：
+
+| 路径 | 内容 |
+|---|---|
+| `data/todos.json` | WebUI 待办；首次写入时自动创建 `data/` |
+| `runs/` | demo/eval trace 与评测结果（包含 prompt、模型输出、工具结果） |
+| `config.local.yaml`、`.env` | 本地配置与 API key |
+| `skills/*`（除 `a-b-problem`、`tetr-io`） | 本地研究用 skill |
+| `eval/tasks/*`（除已提交的两个任务文件） | 本地 eval 任务 |
+| `*.gguf`、`.venv/`、缓存 | 模型、虚拟环境与缓存 |
+
+- `data/todos.json` 不会被 clone 带过来；备份请单独复制该文件，清空就删除它；
+- WebUI 对话不会写入 `runs/`，只保留在当前页面；评测与 demo 的 trace 才会写入 `runs/`；
+- `api_key` 只放在 `config.local.yaml` 或环境变量里，不要写进 `config.yaml` / README；
+- WebUI 默认只监听 `127.0.0.1` 且无鉴权；改成 `--host 0.0.0.0` 会让 `/api/chat`、`/api/todos` 等对能访问该地址的人开放。
+
 ## 环境变量（可选，覆盖 config）
 
 | 变量 | 用途 |
@@ -221,14 +264,14 @@ skills/
 ## 当前不包含
 
 - sandbox / shell 执行、`write_file`/`apply_patch`、`run_tests`、`glob`、`ask_user`；
-- WebUI、上下文压缩；
+- 上下文压缩；
 - 多 agent / memory。
 
 ## 已知限制
 
 - Qwen3-8B（Contributor 本地 4096 context）有时不加载 skill（A_B：6/10，TETR：5/6），且会重复调用 `load_skill`、把 context 撑爆；需要 harness 侧去重、自动加载或工具 gating；
 - DeepSeek 在 A_B 上即使没有 skill 也能 10/10，但成本高（约 39k 累计 prompt tokens/题）；skill 对强模型主要是效率优化；
-- 目前只有只读工具，没有 sandbox、写文件、WebUI 与上下文压缩。
+- 目前只有只读工具，没有 sandbox、写文件与上下文压缩。
 
 ## 相关
 

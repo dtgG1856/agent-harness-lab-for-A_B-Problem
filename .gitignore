@@ -12,3 +12,4 @@ config.local.yaml
 /eval/tasks/*
 !/eval/tasks/a-b-problem.jsonl
 !/eval/tasks/tetr-io.jsonl
+/data/

@@ -1,0 +1,868 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Personal Intelligence Lab</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --panel: #ffffff;
+      --line: #dde3ee;
+      --text: #1c2430;
+      --muted: #687386;
+      --accent: #2f6feb;
+      --accent-soft: #eaf1ff;
+      --danger: #c0392b;
+      --ok: #1e8e5a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+    }
+    h1 { margin: 0; font-size: 18px; }
+    h2 { margin: 0 0 10px; font-size: 15px; }
+    h3 { margin: 0 0 6px; font-size: 14px; }
+    button, input, textarea {
+      font: inherit;
+    }
+    button {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 7px 12px;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--accent); color: var(--accent); }
+    button:disabled { opacity: .5; cursor: default; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover { color: #fff; filter: brightness(1.05); }
+    button.danger { color: var(--danger); }
+    input[type="text"], textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px 10px;
+      background: #fff;
+      color: var(--text);
+      outline: none;
+    }
+    input[type="text"]:focus, textarea:focus { border-color: var(--accent); }
+    textarea { resize: vertical; }
+    nav.tabs {
+      display: flex;
+      gap: 4px;
+      padding: 10px 24px 0;
+      background: var(--panel);
+      border-bottom: 1px solid var(--line);
+    }
+    .tab-btn {
+      border: 0;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      padding: 9px 14px;
+      background: transparent;
+      color: var(--muted);
+    }
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+    main { max-width: 1100px; margin: 0 auto; padding: 18px 24px 40px; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .skill-checks { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; }
+    .skill-check { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+    #status { font-size: 12px; color: var(--ok); }
+    #status.bad { color: var(--danger); }
+    .run {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .user-msg {
+      font-weight: 600;
+      white-space: pre-wrap;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 10px;
+    }
+    .answer { white-space: pre-wrap; line-height: 1.6; }
+    .answer + .answer { margin-top: 8px; }
+    .trace { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 8px; }
+    .step { margin-top: 8px; color: var(--muted); font-size: 12px; }
+    .meta { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .tool-call {
+      margin-top: 6px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: #f7f9fc;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    details { margin-top: 6px; }
+    details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+    details.reasoning summary { color: var(--accent); }
+    pre {
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px;
+      margin: 6px 0;
+      max-height: 360px;
+      overflow: auto;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+    }
+    .error { color: var(--danger); }
+    .success { color: var(--ok); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      margin-top: 8px;
+    }
+    th, td {
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .skill-card { padding: 12px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; }
+    .skill-card p { margin: 0 0 8px; color: var(--muted); white-space: pre-wrap; }
+    .task-line { padding: 5px 0; border-bottom: 1px solid #eef2f8; }
+    .task-line:last-child { border-bottom: 0; }
+    .todo-item { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eef2f8; }
+    .todo-item:last-child { border-bottom: 0; }
+    .todo-item input[type="checkbox"] { margin-top: 3px; }
+    .todo-text { flex: 1; white-space: pre-wrap; word-break: break-word; }
+    .todo-text.done { color: var(--muted); text-decoration: line-through; }
+    .empty { color: var(--muted); padding: 8px 0; }
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .metric-card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+      background: #fff;
+    }
+    .metric-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .metric-label { color: var(--muted); font-size: 12px; }
+    .metric-value { font-size: 22px; font-weight: 700; }
+    .metric-value small {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--muted);
+      margin-left: 2px;
+    }
+    .metric-sub { color: var(--muted); font-size: 12px; margin-top: 4px; min-height: 16px; }
+    .spark { width: 100%; height: 32px; display: block; margin-top: 8px; }
+    .spark polyline {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 1.6;
+      vector-effect: non-scaling-stroke;
+    }
+    @media (max-width: 720px) {
+      header, nav.tabs, main { padding-left: 12px; padding-right: 12px; }
+      .row-between { align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Personal Intelligence Lab</h1>
+      <div class="muted">Agent harness · 本地开发界面</div>
+    </div>
+    <div id="status">连接中...</div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="chat">对话</button>
+    <button class="tab-btn" data-tab="skills">Skills</button>
+    <button class="tab-btn" data-tab="eval">Eval</button>
+    <button class="tab-btn" data-tab="todos">待办</button>
+    <button class="tab-btn" data-tab="system">系统</button>
+  </nav>
+
+  <main>
+    <section id="tab-chat" class="tab-panel active">
+      <div class="card">
+        <div class="row-between">
+          <h2 style="margin:0">启用的 skills</h2>
+          <button id="skill-refresh" type="button">刷新</button>
+        </div>
+        <div id="chat-skills" class="skill-checks"></div>
+      </div>
+      <div class="card">
+        <textarea id="chat-input" rows="4" placeholder="例如：在 A_B Problem 仓库里，limit_double 保留几位小数？"></textarea>
+        <div class="row-between" style="margin-top:8px">
+          <span class="muted">每次发送是一次独立的 agent run；当前单页不保留多轮上下文。</span>
+          <button id="chat-send" class="primary" type="button">发送</button>
+        </div>
+      </div>
+      <div id="chat-log"></div>
+    </section>
+
+    <section id="tab-skills" class="tab-panel">
+      <div class="card">
+        <div class="row-between">
+          <h2 style="margin:0">Skills</h2>
+          <button id="skills-refresh" type="button">刷新</button>
+        </div>
+        <div id="skills-list" style="margin-top:10px"></div>
+      </div>
+      <div class="card">
+        <h2>SKILL.md</h2>
+        <pre id="skill-view">选一个 skill 查看正文。</pre>
+      </div>
+    </section>
+
+    <section id="tab-eval" class="tab-panel">
+      <div class="card">
+        <div class="row-between">
+          <h2 style="margin:0">Eval</h2>
+          <button id="eval-refresh" type="button">刷新</button>
+        </div>
+        <div class="muted">只读查看；运行评测请使用 <code>python -m eval.run_eval</code>。</div>
+        <h3 style="margin-top:14px">任务文件</h3>
+        <div id="eval-tasks"></div>
+        <h3 style="margin-top:14px">运行结果</h3>
+        <div id="eval-runs"></div>
+        <div id="eval-detail"></div>
+      </div>
+    </section>
+
+    <section id="tab-todos" class="tab-panel">
+      <div class="card">
+        <h2>待办</h2>
+        <div class="row">
+          <input id="todo-input" type="text" placeholder="添加一条待办，回车或点按钮" style="flex:1; min-width:220px">
+          <button id="todo-add" class="primary" type="button">添加</button>
+        </div>
+        <div id="todo-list" style="margin-top:10px"></div>
+        <div class="muted" style="margin-top:10px">数据保存在本地 data/todos.json（已加入 .gitignore）。</div>
+      </div>
+    </section>
+
+    <section id="tab-system" class="tab-panel">
+      <div class="card">
+        <div class="row-between">
+          <h2 style="margin:0">系统资源</h2>
+          <span class="muted" id="system-updated">--</span>
+        </div>
+        <div id="system-error" class="error"></div>
+        <div class="metric-grid">
+          <div class="metric-card">
+            <div class="metric-top">
+              <span class="metric-label">CPU</span>
+              <span class="metric-value"><span id="cpu-value">--</span><small>%</small></span>
+            </div>
+            <div class="metric-sub" id="cpu-sub">系统总占用</div>
+            <svg class="spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
+              <polyline id="cpu-spark" points=""></polyline>
+            </svg>
+          </div>
+          <div class="metric-card">
+            <div class="metric-top">
+              <span class="metric-label">内存</span>
+              <span class="metric-value"><span id="memory-value">--</span><small>%</small></span>
+            </div>
+            <div class="metric-sub" id="memory-sub">系统内存</div>
+            <svg class="spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
+              <polyline id="memory-spark" points=""></polyline>
+            </svg>
+          </div>
+          <div class="metric-card">
+            <div class="metric-top">
+              <span class="metric-label">显存</span>
+              <span class="metric-value"><span id="vram-value">--</span><small>%</small></span>
+            </div>
+            <div class="metric-sub" id="vram-sub">显存占用</div>
+            <svg class="spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
+              <polyline id="vram-spark" points=""></polyline>
+            </svg>
+          </div>
+          <div class="metric-card">
+            <div class="metric-top">
+              <span class="metric-label">GPU 利用率</span>
+              <span class="metric-value"><span id="gpu-util-value">--</span><small>%</small></span>
+            </div>
+            <div class="metric-sub" id="gpu-util-sub">GPU 当前占用</div>
+            <svg class="spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
+              <polyline id="gpu-util-spark" points=""></polyline>
+            </svg>
+          </div>
+          <div class="metric-card">
+            <div class="metric-top">
+              <span class="metric-label">GPU 温度</span>
+              <span class="metric-value"><span id="gpu-temp-value">--</span><small>°C</small></span>
+            </div>
+            <div class="metric-sub" id="gpu-temp-sub">GPU 当前温度</div>
+            <svg class="spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true">
+              <polyline id="gpu-temp-spark" points=""></polyline>
+            </svg>
+          </div>
+        </div>
+        <div class="muted" id="system-gpu-note" style="margin-top:10px"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const $ = (selector) => document.querySelector(selector);
+    const $$ = (selector) => Array.from(document.querySelectorAll(selector));
+    const jsonHeaders = {"Content-Type": "application/json"};
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined && text !== null) node.textContent = String(text);
+      return node;
+    }
+
+    function setStatus(text, bad = false) {
+      const node = $("#status");
+      node.textContent = text;
+      node.classList.toggle("bad", bad);
+    }
+
+    async function requestJSON(url, options) {
+      const response = await fetch(url, options);
+      if (!response.ok) {
+        const text = await response.text();
+        throw new Error(text || `HTTP ${response.status}`);
+      }
+      return response.json();
+    }
+
+    function activatedTab(name) {
+      for (const button of $$(".tab-btn")) {
+        button.classList.toggle("active", button.dataset.tab === name);
+      }
+      for (const panel of $$(".tab-panel")) {
+        panel.classList.toggle("active", panel.id === "tab-" + name);
+      }
+    }
+
+    for (const button of $$(".tab-btn")) {
+      button.addEventListener("click", () => activatedTab(button.dataset.tab));
+    }
+
+    let allSkills = [];
+
+    async function loadSkills() {
+      const previous = new Set($$("#chat-skills input:checked").map((input) => input.value));
+      const hadPrevious = $$("#chat-skills input").length > 0;
+      allSkills = await requestJSON("/api/skills");
+      const checks = $("#chat-skills");
+      const list = $("#skills-list");
+      checks.replaceChildren();
+      list.replaceChildren();
+      if (!allSkills.length) {
+        checks.append(el("div", "empty", "没有发现 skills。"));
+        list.append(el("div", "empty", "没有发现 skills。"));
+        return;
+      }
+      for (const skill of allSkills) {
+        const label = el("label", "skill-check");
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.value = skill.name;
+        checkbox.checked = hadPrevious ? previous.has(skill.name) : true;
+        label.append(checkbox, document.createTextNode(" " + skill.name));
+        label.title = skill.description || "";
+        checks.append(label);
+
+        const card = el("div", "skill-card");
+        card.append(el("h3", "", skill.name));
+        card.append(el("p", "", skill.description || "（无 description）"));
+        const view = el("button", "", "查看 SKILL.md");
+        view.type = "button";
+        view.addEventListener("click", async () => {
+          try {
+            const data = await requestJSON("/api/skills/" + encodeURIComponent(skill.name));
+            $("#skill-view").textContent = data.body || "（空）";
+          } catch (error) {
+            $("#skill-view").textContent = "加载失败：" + error.message;
+          }
+        });
+        card.append(view);
+        list.append(card);
+      }
+    }
+
+    for (const id of ["skill-refresh", "skills-refresh"]) {
+      $("#" + id).addEventListener("click", async () => {
+        try { await loadSkills(); setStatus("skills 已刷新"); }
+        catch (error) { setStatus("skills 加载失败：" + error.message, true); }
+      });
+    }
+
+    function selectedSkills() {
+      return $$("#chat-skills input:checked").map((input) => input.value);
+    }
+
+    function appendAnswer(runUI, text) {
+      runUI.answer.append(el("div", "answer", text));
+      runUI.answer.lastElementChild.scrollIntoView({block: "nearest"});
+    }
+
+    function handleChatEvent(event, runUI) {
+      const kind = event.event;
+      if (kind === "run_start") {
+        runUI.trace.append(el("div", "meta", "provider: " + event.provider + " / model: " + event.model));
+      } else if (kind === "step_start") {
+        runUI.trace.append(el("div", "step", "step " + event.step));
+      } else if (kind === "llm_request") {
+        runUI.trace.append(el("div", "meta", "request tools: " + (event.tools || []).join(", ")));
+      } else if (kind === "llm_result") {
+        const message = event.message || {};
+        if (message.reasoning_content) {
+          const details = el("details", "reasoning");
+          details.append(el("summary", "", "第 " + event.step + " 步思考"));
+          details.append(el("pre", "", message.reasoning_content));
+          runUI.trace.append(details);
+        }
+        if (message.content) {
+          appendAnswer(runUI, message.content);
+          runUI.gotContent = true;
+        }
+        if (event.usage) {
+          const usage = event.usage;
+          runUI.trace.append(el("div", "meta",
+            "tokens: prompt " + (usage.prompt_tokens || 0) +
+            " / completion " + (usage.completion_tokens || 0) +
+            (event.finish_reason ? " / finish " + event.finish_reason : "")));
+        }
+      } else if (kind === "tool_call") {
+        runUI.trace.append(el("div", "tool-call", "→ " + event.name + " " +
+          JSON.stringify(event.arguments)));
+      } else if (kind === "tool_result") {
+        const details = el("details", "tool-result");
+        details.append(el("summary", "", (event.ok ? "✓ " : "✗ ") + event.name + " 结果"));
+        details.append(el("pre", "", event.result));
+        runUI.trace.append(details);
+      } else if (kind === "run_end") {
+        if (!runUI.gotContent && event.final) {
+          appendAnswer(runUI, event.final);
+        }
+        runUI.trace.append(el("div", "meta", "run 完成"));
+      } else if (kind === "error") {
+        runUI.trace.append(el("div", "error", "错误：" + event.message));
+      }
+      runUI.card.scrollIntoView({block: "nearest"});
+    }
+
+    async function sendChat() {
+      const input = $("#chat-input");
+      const send = $("#chat-send");
+      const message = input.value.trim();
+      if (!message || send.disabled) return;
+      const skills = selectedSkills();
+      send.disabled = true;
+      input.disabled = true;
+
+      const card = el("div", "run");
+      const user = el("div", "user-msg");
+      user.textContent = "你：" + message;
+      card.append(user);
+      const answer = el("div", "answer");
+      const trace = el("div", "trace");
+      card.append(answer, trace);
+      $("#chat-log").append(card);
+      card.scrollIntoView({block: "nearest"});
+      const runUI = {card, answer, trace, gotContent: false};
+
+      try {
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          headers: jsonHeaders,
+          body: JSON.stringify({message, skills}),
+        });
+        if (!response.ok) {
+          throw new Error(await response.text());
+        }
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        while (true) {
+          const {value, done} = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, {stream: true});
+          let boundary;
+          while ((boundary = buffer.indexOf("\n\n")) !== -1) {
+            const block = buffer.slice(0, boundary);
+            buffer = buffer.slice(boundary + 2);
+            const dataLines = block.split("\n")
+              .filter((line) => line.startsWith("data: "))
+              .map((line) => line.slice(6));
+            if (!dataLines.length) continue;
+            handleChatEvent(JSON.parse(dataLines.join("\n")), runUI);
+          }
+        }
+      } catch (error) {
+        runUI.trace.append(el("div", "error", "请求失败：" + error.message));
+      } finally {
+        send.disabled = false;
+        input.disabled = false;
+        input.focus();
+      }
+    }
+
+    $("#chat-send").addEventListener("click", sendChat);
+    $("#chat-input").addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        sendChat();
+      }
+    });
+
+    function makeTable(headers, rows) {
+      const table = document.createElement("table");
+      const head = document.createElement("thead");
+      const headRow = document.createElement("tr");
+      for (const header of headers) headRow.append(el("th", "", header));
+      head.append(headRow);
+      table.append(head);
+      const body = document.createElement("tbody");
+      for (const row of rows) {
+        const tr = document.createElement("tr");
+        for (const cell of row) {
+          const td = document.createElement("td");
+          if (cell instanceof Node) td.append(cell);
+          else td.textContent = cell === undefined || cell === null ? "" : String(cell);
+          tr.append(td);
+        }
+        body.append(tr);
+      }
+      table.append(body);
+      return table;
+    }
+
+    async function loadEval() {
+      const taskBox = $("#eval-tasks");
+      const runBox = $("#eval-runs");
+      taskBox.replaceChildren();
+      runBox.replaceChildren();
+      $("#eval-detail").replaceChildren();
+      try {
+        const files = await requestJSON("/api/eval/tasks");
+        if (!files.length) {
+          taskBox.append(el("div", "empty", "没有任务文件。"));
+        }
+        for (const file of files) {
+          const details = el("details", "card");
+          details.append(el("summary", "", file.file + "（" + file.count + " 题）"));
+          for (const task of file.tasks) {
+            const line = el("div", "task-line");
+            line.append(el("strong", "", task.id));
+            line.append(document.createTextNode(" · " + (task.batch || "") + " · " + (task.skill || "无 skill")));
+            const prompt = el("div", "muted", task.prompt || "");
+            line.append(prompt);
+            details.append(line);
+          }
+          taskBox.append(details);
+        }
+      } catch (error) {
+        taskBox.append(el("div", "error", "任务加载失败：" + error.message));
+      }
+
+      try {
+        const runs = await requestJSON("/api/eval/runs");
+        if (!runs.length) {
+          runBox.append(el("div", "empty", "还没有 eval run。"));
+          return;
+        }
+        const rows = runs.map((run) => {
+          const inspect = el("button", "", "查看");
+          inspect.type = "button";
+          inspect.addEventListener("click", async () => {
+            try {
+              const data = await requestJSON("/api/eval/runs/" + encodeURIComponent(run.run));
+              const panel = $("#eval-detail");
+              panel.replaceChildren();
+              const title = el("h3", "", "run " + run.run + " · " + run.batch);
+              panel.append(title);
+              const records = (data.records || []).filter((r) => (r.batch || "default") === run.batch);
+              for (const record of records) {
+                const details = el("details", "card");
+                details.append(el("summary", "", (record.passed ? "PASS " : "FAIL ") + record.task_id));
+                details.append(el("pre", "", JSON.stringify({
+                  passed: record.passed,
+                  failures: record.failures,
+                  steps: record.steps,
+                  skill_loaded: record.skill_loaded,
+                  loaded_skills: record.loaded_skills,
+                  tool_calls: record.tool_calls,
+                  prompt_tokens: record.prompt_tokens,
+                  completion_tokens: record.completion_tokens,
+                  final: record.final,
+                }, null, 2)));
+                panel.append(details);
+              }
+            } catch (error) {
+              $("#eval-detail").textContent = "加载失败：" + error.message;
+            }
+          });
+          return [
+            run.run,
+            run.batch,
+            run.model,
+            run.condition,
+            run.pass + "/" + run.tasks,
+            run.skill_loaded + "/" + run.expected_skill,
+            run.avg_steps,
+            run.avg_prompt_tokens,
+            run.avg_completion_tokens,
+            inspect,
+          ];
+        });
+        runBox.append(makeTable(
+          ["run", "batch", "model", "condition", "pass", "skill", "steps", "prompt", "completion", ""],
+          rows
+        ));
+      } catch (error) {
+        runBox.append(el("div", "error", "结果加载失败：" + error.message));
+      }
+    }
+
+    $("#eval-refresh").addEventListener("click", loadEval);
+
+    async function loadTodos() {
+      const box = $("#todo-list");
+      try {
+        const todos = await requestJSON("/api/todos");
+        box.replaceChildren();
+        if (!todos.length) {
+          box.append(el("div", "empty", "暂无待办。"));
+          return;
+        }
+        for (const todo of todos) {
+          const row = el("div", "todo-item");
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.checked = !!todo.done;
+          checkbox.addEventListener("change", async () => {
+            try {
+              await requestJSON("/api/todos/" + encodeURIComponent(todo.id), {
+                method: "PATCH",
+                headers: jsonHeaders,
+                body: JSON.stringify({done: checkbox.checked}),
+              });
+              await loadTodos();
+            } catch (error) {
+              setStatus("待办更新失败：" + error.message, true);
+            }
+          });
+          const text = el("div", "todo-text" + (todo.done ? " done" : ""), todo.text);
+          const remove = el("button", "danger", "删除");
+          remove.type = "button";
+          remove.addEventListener("click", async () => {
+            try {
+              await requestJSON("/api/todos/" + encodeURIComponent(todo.id), {method: "DELETE"});
+              await loadTodos();
+            } catch (error) {
+              setStatus("待办删除失败：" + error.message, true);
+            }
+          });
+          row.append(checkbox, text, remove);
+          box.append(row);
+        }
+      } catch (error) {
+        box.replaceChildren(el("div", "error", "待办加载失败：" + error.message));
+      }
+    }
+
+    async function addTodo() {
+      const input = $("#todo-input");
+      const text = input.value.trim();
+      if (!text) return;
+      try {
+        await requestJSON("/api/todos", {
+          method: "POST",
+          headers: jsonHeaders,
+          body: JSON.stringify({text}),
+        });
+        input.value = "";
+        await loadTodos();
+      } catch (error) {
+        setStatus("待办添加失败：" + error.message, true);
+      }
+    }
+
+    $("#todo-add").addEventListener("click", addTodo);
+    $("#todo-input").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        addTodo();
+      }
+    });
+
+    const SYSTEM_MAX_POINTS = 60;
+    const systemHistory = {cpu: [], memory: [], vram: [], gpu_util: [], gpu_temp: []};
+    let systemTimer = null;
+    let systemBusy = false;
+
+    function formatNumber(value, digits = 1) {
+      return typeof value === "number" && Number.isFinite(value) ? value.toFixed(digits) : "--";
+    }
+
+    function pushSystemPoint(key, value) {
+      if (typeof value !== "number" || !Number.isFinite(value)) return;
+      systemHistory[key].push(value);
+      if (systemHistory[key].length > SYSTEM_MAX_POINTS) systemHistory[key].shift();
+    }
+
+    function drawSparkline(id, values) {
+      const line = document.getElementById(id);
+      if (!line) return;
+      if (!values.length) {
+        line.setAttribute("points", "");
+        return;
+      }
+      const width = 120;
+      const height = 32;
+      const pad = 1;
+      const step = width / (SYSTEM_MAX_POINTS - 1);
+      const points = values.map((value, index) => {
+        const x = width - (values.length - 1 - index) * step;
+        const clamped = Math.max(0, Math.min(100, value));
+        const y = height - pad - (clamped / 100) * (height - 2 * pad);
+        return x.toFixed(1) + "," + y.toFixed(1);
+      });
+      line.setAttribute("points", points.join(" "));
+    }
+
+    function setSystemText(id, text) {
+      document.getElementById(id).textContent = text;
+    }
+
+    async function pollSystem() {
+      if (systemBusy) return;
+      systemBusy = true;
+      try {
+        const data = await requestJSON("/api/system");
+        $("#system-error").textContent = "";
+        const cpu = data.cpu || {};
+        const memory = data.memory || {};
+        const gpu = data.gpu || {};
+
+        pushSystemPoint("cpu", cpu.percent);
+        pushSystemPoint("memory", memory.percent);
+        setSystemText("cpu-value", formatNumber(cpu.percent));
+        setSystemText("memory-value", formatNumber(memory.percent));
+        setSystemText("cpu-sub", "逻辑核心 " + (cpu.count ?? "--"));
+        setSystemText("memory-sub",
+          formatNumber(memory.used_gb) + " / " + formatNumber(memory.total_gb) + " GB");
+
+        if (gpu.available) {
+          pushSystemPoint("vram", gpu.vram_percent);
+          pushSystemPoint("gpu_util", gpu.util_percent);
+          pushSystemPoint("gpu_temp", gpu.temp_c);
+          setSystemText("vram-value", formatNumber(gpu.vram_percent));
+          setSystemText("gpu-util-value", formatNumber(gpu.util_percent));
+          setSystemText("gpu-temp-value", formatNumber(gpu.temp_c));
+          setSystemText("vram-sub",
+            formatNumber(gpu.vram_used_gb, 2) + " / " + formatNumber(gpu.vram_total_gb, 2) + " GB");
+          setSystemText("gpu-util-sub", "GPU 当前占用");
+          setSystemText("gpu-temp-sub", "GPU 当前温度");
+          setSystemText("system-gpu-note", "GPU：" + (gpu.name || "NVIDIA GPU"));
+        } else {
+          for (const key of ["vram", "gpu_util", "gpu_temp"]) systemHistory[key] = [];
+          setSystemText("vram-value", "--");
+          setSystemText("gpu-util-value", "--");
+          setSystemText("gpu-temp-value", "--");
+          setSystemText("vram-sub", "不可用");
+          setSystemText("gpu-util-sub", "不可用");
+          setSystemText("gpu-temp-sub", "不可用");
+          setSystemText("system-gpu-note", "GPU：" + (gpu.error || "未检测到 NVIDIA GPU"));
+        }
+
+        drawSparkline("cpu-spark", systemHistory.cpu);
+        drawSparkline("memory-spark", systemHistory.memory);
+        drawSparkline("vram-spark", systemHistory.vram);
+        drawSparkline("gpu-util-spark", systemHistory.gpu_util);
+        drawSparkline("gpu-temp-spark", systemHistory.gpu_temp);
+        setSystemText("system-updated", "更新于 " + new Date().toLocaleTimeString());
+      } catch (error) {
+        $("#system-error").textContent = "采样失败：" + error.message;
+      } finally {
+        systemBusy = false;
+      }
+    }
+
+    function startSystemPolling() {
+      if (systemTimer) return;
+      pollSystem();
+      systemTimer = window.setInterval(pollSystem, 2000);
+    }
+
+    function stopSystemPolling() {
+      if (!systemTimer) return;
+      window.clearInterval(systemTimer);
+      systemTimer = null;
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stopSystemPolling();
+      else startSystemPolling();
+    });
+
+    async function init() {
+      try {
+        await requestJSON("/api/health");
+        setStatus("后端在线");
+      } catch (error) {
+        setStatus("后端不可用：" + error.message, true);
+      }
+      try { await loadSkills(); }
+      catch (error) { setStatus("skills 加载失败：" + error.message, true); }
+      try { await loadTodos(); }
+      catch (error) { setStatus("待办加载失败：" + error.message, true); }
+      await loadEval();
+      startSystemPolling();
+    }
+
+    init();
+  </script>
+</body>
+</html>
