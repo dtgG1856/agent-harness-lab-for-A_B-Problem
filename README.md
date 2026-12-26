@@ -188,7 +188,7 @@ skills/
 当前结果（1 repeat；tokens 是同一任务所有步骤的累计平均值）：
 
 | Batch | 模型 | Skills | pass@1 | skill_loaded | avg steps | avg prompt tokens | avg completion tokens |
-|---|---|---|---|---:|---:|---:|---:|---:|
+|---|---|---|---|---:|---:|---:|---:|
 | A_B Problem | Qwen3-8B | no-skills | 1/10 (10%) | 0/10 | 3.70 | 6,200 | 1,222 |
 | A_B Problem | Qwen3-8B | skills | 7/10 (70%) | 6/10 | 2.40 | 6,299 | 1,166 |
 | A_B Problem | DeepSeek V4.1 Flash | no-skills | 10/10 (100%) | 0/10 | 5.80 | 39,062 | 944 |
