@@ -150,6 +150,184 @@ def tetra_league(user):
         return f"ERROR: {e}"
 
 
+_WMO_CODES = {
+    0: "晴",
+    1: "大部分晴朗",
+    2: "多云",
+    3: "阴",
+    45: "雾",
+    48: "雾凇",
+    51: "小毛毛雨",
+    53: "毛毛雨",
+    55: "强毛毛雨",
+    56: "小冻毛毛雨",
+    57: "强冻毛毛雨",
+    61: "小雨",
+    63: "中雨",
+    65: "大雨",
+    66: "小冻雨",
+    67: "强冻雨",
+    71: "小雪",
+    73: "中雪",
+    75: "大雪",
+    77: "米雪",
+    80: "小阵雨",
+    81: "中阵雨",
+    82: "强阵雨",
+    85: "小阵雪",
+    86: "强阵雪",
+    95: "雷暴",
+    96: "雷暴伴小冰雹",
+    99: "雷暴伴大冰雹",
+}
+_WEATHER_CACHE = {}
+_GEO_CACHE = {}
+
+
+def _weather_desc(code):
+    if code is None:
+        return None
+    try:
+        return _WMO_CODES.get(int(code), f"天气代码 {int(code)}")
+    except (TypeError, ValueError):
+        return None
+
+
+def _weather_get_json(url, params):
+    resp = requests.get(url, params=params, timeout=10,
+                        headers={"User-Agent": "agent-harness-lab/0.1"})
+    if resp.status_code >= 400:
+        raise RuntimeError(f"Open-Meteo HTTP {resp.status_code}")
+    return resp.json()
+
+
+def weather_forecast(location=None, latitude=None, longitude=None, days=3):
+    """查询城市或坐标的当前天气与逐日预报（Open-Meteo，无需 API key）。"""
+    try:
+        days = 3 if days is None else days
+        if isinstance(days, bool) or not isinstance(days, int):
+            return "ERROR: days must be an integer"
+        if not 1 <= days <= 7:
+            return "ERROR: days must be between 1 and 7"
+
+        requested_location = str(location).strip() if location else None
+        has_lat = latitude is not None
+        has_lon = longitude is not None
+        if has_lat != has_lon:
+            return "ERROR: latitude and longitude must be provided together"
+
+        place = {}
+        if has_lat:
+            try:
+                latitude = float(latitude)
+                longitude = float(longitude)
+            except (TypeError, ValueError):
+                return "ERROR: latitude/longitude must be numbers"
+        else:
+            if not requested_location:
+                return "ERROR: provide location or latitude/longitude"
+            geo_key = requested_location.lower()
+            now = time.time()
+            hit = _GEO_CACHE.get(geo_key)
+            if hit and hit["until"] > now:
+                place = hit["place"]
+            else:
+                geo = _weather_get_json(
+                    "https://geocoding-api.open-meteo.com/v1/search",
+                    {"name": requested_location, "count": 1,
+                     "language": "zh", "format": "json"},
+                )
+                results = geo.get("results") or []
+                if not results:
+                    return f"ERROR: location not found: {requested_location}"
+                place = results[0]
+                _GEO_CACHE[geo_key] = {"until": now + 86400, "place": place}
+            latitude = float(place["latitude"])
+            longitude = float(place["longitude"])
+
+        if not (-90 <= latitude <= 90) or not (-180 <= longitude <= 180):
+            return "ERROR: latitude/longitude out of range"
+
+        lat_key = round(latitude, 3)
+        lon_key = round(longitude, 3)
+        cache_key = (lat_key, lon_key, days)
+        now = time.time()
+        hit = _WEATHER_CACHE.get(cache_key)
+        if hit and hit["until"] > now:
+            return json.dumps(hit["data"], ensure_ascii=False)
+
+        forecast = _weather_get_json(
+            "https://api.open-meteo.com/v1/forecast",
+            {
+                "latitude": latitude,
+                "longitude": longitude,
+                "current": (
+                    "temperature_2m,relative_humidity_2m,apparent_temperature,"
+                    "weather_code,wind_speed_10m"
+                ),
+                "daily": (
+                    "weather_code,temperature_2m_max,temperature_2m_min,"
+                    "precipitation_probability_max,wind_speed_10m_max"
+                ),
+                "timezone": "auto",
+                "forecast_days": days,
+                "temperature_unit": "celsius",
+                "wind_speed_unit": "kmh",
+                "precipitation_unit": "mm",
+            },
+        )
+        current = forecast.get("current") or {}
+        daily = forecast.get("daily") or {}
+        dates = daily.get("time") or []
+        codes = daily.get("weather_code") or []
+        highs = daily.get("temperature_2m_max") or []
+        lows = daily.get("temperature_2m_min") or []
+        precip = daily.get("precipitation_probability_max") or []
+        winds = daily.get("wind_speed_10m_max") or []
+
+        daily_rows = []
+        for index, day in enumerate(dates[:days]):
+            code = codes[index] if index < len(codes) else None
+            daily_rows.append({
+                "date": day,
+                "weather": _weather_desc(code),
+                "weather_code": code,
+                "temperature_max_c": highs[index] if index < len(highs) else None,
+                "temperature_min_c": lows[index] if index < len(lows) else None,
+                "precipitation_probability_max_percent": (
+                    precip[index] if index < len(precip) else None
+                ),
+                "wind_speed_max_kmh": winds[index] if index < len(winds) else None,
+            })
+
+        name = place.get("name") if place else None
+        data = {
+            "source": "Open-Meteo",
+            "location": {
+                "name": name or requested_location or f"{latitude:.4f},{longitude:.4f}",
+                "admin1": place.get("admin1"),
+                "country": place.get("country"),
+                "latitude": latitude,
+                "longitude": longitude,
+                "timezone": place.get("timezone") or forecast.get("timezone"),
+            },
+            "current": {
+                "time": current.get("time"),
+                "weather": _weather_desc(current.get("weather_code")),
+                "weather_code": current.get("weather_code"),
+                "temperature_c": current.get("temperature_2m"),
+                "apparent_temperature_c": current.get("apparent_temperature"),
+                "humidity_percent": current.get("relative_humidity_2m"),
+                "wind_speed_kmh": current.get("wind_speed_10m"),
+            },
+            "daily": daily_rows,
+        }
+        _WEATHER_CACHE[cache_key] = {"until": time.time() + 300, "data": data}
+        return json.dumps(data, ensure_ascii=False)
+    except Exception as e:
+        return f"ERROR: {e}"
+
+
 TOOLS = [
     {"type": "function", "function": {
         "name": "add",
@@ -197,11 +375,24 @@ TOOLS = [
                        "properties": {
                            "user": {"type": "string", "description": "TETR.IO 用户名或用户 ID"}},
                        "required": ["user"]}}},
+    {"type": "function", "function": {
+        "name": "weather_forecast",
+        "description": "查询城市或坐标的当前天气和逐日预报（Open-Meteo，无需 API key）。location 与 latitude/longitude 二选一；daily 从今天开始。",
+        "parameters": {"type": "object",
+                       "properties": {
+                           "location": {"type": "string",
+                                        "description": "城市名，例如 北京；和 latitude/longitude 二选一"},
+                           "latitude": {"type": "number",
+                                        "description": "纬度（-90..90）；必须和 longitude 一起传"},
+                           "longitude": {"type": "number",
+                                         "description": "经度（-180..180）；必须和 latitude 一起传"},
+                           "days": {"type": "integer",
+                                    "description": "预报天数，默认 3，范围 1-7"}}}}},
 ]
 
 FUNCS = {"add": add, "read_file": read_file, "grep": grep,
          "now_time": now_time, "load_skill": load_skill,
-         "tetra_league": tetra_league}
+         "tetra_league": tetra_league, "weather_forecast": weather_forecast}
 
 _TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool}
 

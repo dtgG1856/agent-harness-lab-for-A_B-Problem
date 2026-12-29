@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from harness.client import ChatResult
 from harness.tools import TOOLS, dispatch
 
-PARALLEL_SAFE = {"add", "read_file", "grep", "now_time", "load_skill", "tetra_league"}
+PARALLEL_SAFE = {"add", "read_file", "grep", "now_time", "load_skill",
+                 "tetra_league", "weather_forecast"}
 MAX_WORKERS = 4
 
 
@@ -25,7 +26,7 @@ def _execute(tc, args, root, skills_dir=None, disabled_tools=None):
         return f"ERROR: tool '{name}' is disabled"
     return dispatch(name, args, root=root, skills_dir=skills_dir)
 
-DEFAULT_SYSTEM = "你是一个 Agent。工具有 add、read_file、grep、now_time、load_skill、tetra_league， \
+DEFAULT_SYSTEM = "你是一个 Agent。工具有 add、read_file、grep、now_time、load_skill、tetra_league、weather_forecast， \
     请自行阅读 description。如果有数据权威性需求，优先调用工具。"
 
 def run_agent(prompt, client, *, max_steps=12, emit=None, system=None,

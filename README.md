@@ -14,7 +14,7 @@
 
 ## 现在的功能
 
-- **Agent 工具循环**：`run_agent` — 工具 `read_file`（行号区间）、`grep`、`add`、`now_time`、`load_skill`、`tetra_league`；`max_steps` 上限；并行安全的工具会并发执行；
+- **Agent 工具循环**：`run_agent` — 工具 `read_file`（行号区间）、`grep`、`add`、`now_time`、`load_skill`、`tetra_league`、`weather_forecast`；`max_steps` 上限；并行安全的工具会并发执行；
 - **Skills**：`skills/<name>/SKILL.md`（frontmatter + 正文）；system prompt 只放名称+描述，模型按需调用
   `load_skill` 加载正文或 `references/`；当前示例：`skills/a-b-problem`、`skills/tetr-io`；
 - **Eval**：`eval/run_eval.py` 批量运行 JSONL 任务，记录 pass@1、skill_loaded、steps、tokens；
@@ -140,7 +140,7 @@ config.yaml + config.local.yaml
                 └── discover(skills/) → name+description 索引 → system prompt
 demo.py ── run_agent(system, root, skills_dir, emit)
                 ├── client.chat(tools=TOOLS)
-                ├── tools: read_file / grep / add / now_time / load_skill / tetra_league
+                ├── tools: read_file / grep / add / now_time / load_skill / tetra_league / weather_forecast
                 └── trace.py → runs/demo/trace.jsonl
 cli.py ── ModelClient(cfg=cfg) 单轮流式（无 tools）
 
@@ -149,7 +149,7 @@ cli.py ── ModelClient(cfg=cfg) 单轮流式（无 tools）
   `cfg["client"]` 的 provider/base_url/model/api_key 会被读取（环境变量可覆盖）；
 - `harness/skills.py`：`SKILLS_DIR`、`discover(skills_dir)`、`index_text(skills)`；
 - `harness/tools.py`：工具 schema + `dispatch(name, args, root, skills_dir)`；
-  只读工具（`read_file`/`grep`/`add`/`now_time`/`load_skill`/`tetra_league`）可并发；
+  查询型工具（`read_file`/`grep`/`add`/`now_time`/`load_skill`/`tetra_league`/`weather_forecast`）可并发；
 - `harness/agent.py`：`run_agent(prompt, client, *, max_steps=12, system, root, skills_dir, disabled_tools, emit)`；
 - `harness/trace.py`：`Trace(path).write(event)`，每次事件加 `ts`；
 - `skills/`：`skills/a-b-problem/`、`skills/tetr-io/`；
@@ -185,6 +185,17 @@ skills/
   并附带 `apm_x`、`vs_x`（`apm/pps/24`、`vs*3/5/pps/24` 的两位小数值）；
 - 术语解释与展示规则在 `skills/tetr-io/SKILL.md`：
   **APM = Attack Per Minute，PPS = Pieces Per Second，VS = Versus Score**。
+
+### 天气查询
+
+- 工具：`weather_forecast(location, days=3)` 或 `weather_forecast(latitude, longitude, days=3)`；
+  城市名和经纬度二选一；`days` 默认 3，范围 1–7；
+- 数据源 [Open-Meteo](https://open-meteo.com/)：地理编码 + 当前天气 + 逐日预报，**不需要 API key**；
+- 输出包含：
+  - `current`：当前温度、体感温度、湿度、风速、天气描述/代码；
+  - `daily`：从今天起的逐日高低温、降水概率、最大风速、天气描述/代码；
+- WMO 天气代码会映射为中文描述；天气结果缓存 5 分钟，地理编码缓存 24 小时，单个请求超时 10 秒；
+- 网络或接口失败时返回 `ERROR:` 文本，不会让 agent 崩溃。
 
 ## Eval
 
@@ -248,6 +259,7 @@ python -m harness.webui
 | `*.gguf`、`.venv/`、缓存 | 模型、虚拟环境与缓存 |
 
 - `data/todos.json` 不会被 clone 带过来；备份请单独复制该文件，清空就删除它；
+- 天气查询会把 `location`（城市名）或 `latitude`/`longitude` 发送给 Open-Meteo；不需要 API key；
 - WebUI 对话不会写入 `runs/`，只保留在当前页面；评测与 demo 的 trace 才会写入 `runs/`；
 - `api_key` 只放在 `config.local.yaml` 或环境变量里，不要写进 `config.yaml` / README；
 - WebUI 默认只监听 `127.0.0.1` 且无鉴权；改成 `--host 0.0.0.0` 会让 `/api/chat`、`/api/todos` 等对能访问该地址的人开放。
