@@ -1,12 +1,16 @@
 # agent-harness-lab-for-A_B-Problem
 
+- not only A_B Problem.
+
+- Better City, Better Life.
+
 一个从 [A_B-Problem](https://github.com/dtgG1856/A_B-Problem) 起步的最小 Agent harness demo，
 当前用于 **personal intelligence** 实验：本地/私有模型、按需 skills、可验证评测。
 
 > Repo: `agent-harness-lab-for-A_B-Problem`
 >
-> 这是 demo/研究原型，不是通用 Agent 框架：当前包含工具循环、skills、trace、配置与 eval；
-> 还没有 sandbox、写文件、WebUI。
+> 这是 demo/研究原型，不是通用 Agent 框架：当前包含工具循环、skills、trace、配置、WebUI 与 eval；
+> 还没有 sandbox、写文件。
 
 ## 现在的功能
 
