@@ -1,3 +1,6 @@
+import json
+import time
+
 import pytest
 from harness import tools
 
@@ -80,3 +83,46 @@ def test_tetra_league_without_pps(monkeypatch):
     data = json.loads(tools.dispatch("tetra_league", {"user": "NoPps"}))
     assert "apm_x" not in data
     assert "vs_x" not in data
+
+
+def test_tetra_league_cache_uses_milliseconds(monkeypatch):
+    clock = [1_800_000_000.0]
+    until_ms = (clock[0] + 300) * 1000
+    calls = []
+
+    class FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {
+                "success": True,
+                "cache": {
+                    "status": "miss",
+                    "cached_at": (clock[0] - 5) * 1000,
+                    "cached_until": until_ms,
+                },
+                "data": {
+                    "rank": "X", "tr": 1, "apm": 100, "pps": 2, "vs": 100,
+                },
+            }
+
+    def fake_get(url, **kwargs):
+        calls.append(url)
+        return FakeResp()
+
+    monkeypatch.setattr(tools.requests, "get", fake_get)
+    monkeypatch.setattr(tools.time, "time", lambda: clock[0])
+    tools._TETRA_CACHE.clear()
+
+    first = json.loads(tools.dispatch("tetra_league", {"user": "SomeUser"}))
+    assert len(calls) == 1
+    assert abs(tools._TETRA_CACHE["someuser"]["until"] - (clock[0] + 300)) < 0.01
+    assert first["cache"]["cached_at"].endswith("+00:00")
+    assert first["cache"]["cached_until"].endswith("+00:00")
+
+    tools.dispatch("tetra_league", {"user": "SomeUser"})
+    assert len(calls) == 1
+
+    clock[0] += 301
+    tools.dispatch("tetra_league", {"user": "SomeUser"})
+    assert len(calls) == 2

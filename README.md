@@ -181,7 +181,9 @@ skills/
 ### TETR.IO / TETRA LEAGUE
 
 - `tetra_league(user)` 调用 TETRA CHANNEL API（`https://ch.tetr.io/api`，无需账号）；不要调用主游戏 API；
-- **遵守 API 的缓存（约 5 分钟）与限速**；返回 `rank`、`tr`、`glicko`、`rd`、`gxe`、`apm`、`pps`、`vs` 等，
+- **遵守 API 的缓存（约 5 分钟）与限速**；API 的 `cache.cached_at` / `cache.cached_until` 是毫秒时间戳，
+  工具会转换成 UTC ISO 8601 放在返回值的 `cache` 字段里，并按这个时间让本地缓存过期；
+- 返回 `rank`、`tr`、`glicko`、`rd`、`gxe`、`apm`、`pps`、`vs` 等，
   并附带 `apm_x`、`vs_x`（`apm/pps/24`、`vs*3/5/pps/24` 的两位小数值）；
 - 术语解释与展示规则在 `skills/tetr-io/SKILL.md`：
   **APM = Attack Per Minute，PPS = Pieces Per Second，VS = Versus Score**。

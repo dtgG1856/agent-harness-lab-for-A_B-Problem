@@ -10,7 +10,8 @@ description: 用于 TETR.IO / TETRA LEAGUE 数据查询与术语解释，包括�
 1. 用户问 TETR.IO 的 TETRA LEAGUE 数据时，先调用 `tetra_league(user)`，不要凭记忆编造数据；
 2. 用户没给用户名/用户 ID 时先问，不要猜；
 3. 只根据工具返回值回答；缩写首次出现时写“全称（中文含义）”；
-4. 数据是 TETRA CHANNEL 的缓存快照（约 5 分钟），不是实时。
+4. 数据是 TETRA CHANNEL 的缓存快照（约 5 分钟），不是实时；
+   工具返回值里的 `cache.cached_at` / `cache.cached_until`（UTC ISO 8601）表示数据的时间范围。
 
 ## 字段释义（必须按这个解释）
 
@@ -31,8 +32,6 @@ description: 用于 TETR.IO / TETRA LEAGUE 数据查询与术语解释，包括�
   `0.002045 → 前 0.205%`。
 - **decaying**：最近一周没打排位，RD 在上升（不是“TR 正在下降”）。
 - **next_rank / prev_rank**：相邻的升级 / 降级段位，不是历史最高。
-
-## 衍生数值（只在 APM / VS 行）
 
 ## 衍生数值（只在 APM / VS 行）
 

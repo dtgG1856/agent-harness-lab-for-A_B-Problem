@@ -27,5 +27,6 @@ X+ > X > U > SS > S+ > S > S- > A+ > A > A- > B+ > B > B- > C+ > C > C- > D+ > D
 | D | 100% | 0 |
 
 - 需要 10 场定级赛才获得 TR；RD ≤ 100 才有字母段位；
-- RD 最小值约 58；连续一周不打会每天增加，最大值 350；
-- 来源：TETRA CHANNEL API 文档、TETR.IO 中文维基「四连联盟」、gamertagmythras 2026 排名说明。
+- RD 最小值约 58；连续一周不打会每天增加，最大值 350;
+- 来源：TETRA CHANNEL API 文档、TETR.IO 中文维基「四连联盟」、gamertagmythras 2026 排名说明;
+- 如果段位为 Z，说明该用户 RD >= 100, 处于未定级状态，可以在回答中说明.

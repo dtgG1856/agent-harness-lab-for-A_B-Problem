@@ -1,5 +1,5 @@
 import os, re
-from datetime import datetime
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 import json
@@ -103,6 +103,26 @@ def load_skill(name, file="SKILL.md", skills_dir=None):
 
 _TETRA_CACHE = {}
 
+
+def _cache_time_seconds(value, now):
+    """TETRA CHANNEL 的 cached_at/cached_until 是毫秒时间戳。"""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        value = float(value)
+        # Epoch seconds are ~1.8e9; epoch milliseconds are ~1.8e12.
+        # Compare by magnitude so timestamps in the past (cached_at) work too.
+        if value > 100_000_000_000:
+            value /= 1000.0
+        return value
+    return None
+
+
+def _iso_utc(timestamp):
+    if timestamp is None:
+        return None
+    return datetime.fromtimestamp(timestamp, tz=timezone.utc).isoformat(
+        timespec="seconds")
+
+
 def tetra_league(user):
     """查询 TETR.IO 用户的 TETRA LEAGUE 摘要（TETRA CHANNEL API）。"""
     try:
@@ -135,8 +155,9 @@ def tetra_league(user):
         data["user"] = name
 
         cache = payload.get("cache") or {}
-        until = cache.get("cached_until") or (now + 300)
-        _TETRA_CACHE[name] = {"until": until, "data": data}
+        until = _cache_time_seconds(cache.get("cached_until"), now)
+        if until is None:
+            until = now + 300
 
         pps = d.get("pps")
         if pps:
@@ -144,7 +165,12 @@ def tetra_league(user):
                 data["apm_x"] = f"{d['apm'] / pps / 24:.2f}"
             if d.get("vs") is not None:
                 data["vs_x"] = f"{d['vs'] * 3 / 5 / pps / 24:.2f}"
-                
+
+        data["cache"] = {
+            "cached_at": _iso_utc(_cache_time_seconds(cache.get("cached_at"), now)),
+            "cached_until": _iso_utc(until),
+        }
+        _TETRA_CACHE[name] = {"until": until, "data": data}
         return json.dumps(data, ensure_ascii=False)
     except Exception as e:
         return f"ERROR: {e}"
@@ -370,7 +396,7 @@ TOOLS = [
                        "required": ["name"]}}},
     {"type": "function", "function": {
         "name": "tetra_league",
-        "description": "查询 TETR.IO 用户的 TETRA LEAGUE 段位/TR/Glicko/APM/PPS/VS 等统计。需要 TETR.IO 排名数据时调用。",
+        "description": "查询 TETR.IO 用户的 TETRA LEAGUE 段位/TR/Glicko/APM/PPS/VS 等统计。需要 TETR.IO 排名数据时调用, 且必须加载 **tetr-io** skill 并结合 skill 内容回答。",
         "parameters": {"type": "object",
                        "properties": {
                            "user": {"type": "string", "description": "TETR.IO 用户名或用户 ID"}},
