@@ -6,6 +6,8 @@ __pycache__/
 runs/
 *.gguf
 config.local.yaml
+config.local.yaml.tmp
+config.yaml.tmp
 /skills/*
 !/skills/a-b-problem/
 !/skills/tetr-io/

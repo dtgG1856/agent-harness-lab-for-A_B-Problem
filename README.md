@@ -9,7 +9,7 @@
 
 > Repo: `agent-harness-lab-for-A_B-Problem`
 >
-> 这是 demo/研究原型，不是通用 Agent 框架：当前包含工具循环、skills、trace、配置、WebUI 与 eval；
+> 这是 demo/研究原型，不是通用 Agent 框架：当前包含工具循环、skills、trace、配置、WebUI、监控与 eval；
 > 还没有 sandbox、写文件。
 
 ## 现在的功能
@@ -19,12 +19,13 @@
   `load_skill` 加载正文或 `references/`；当前示例：`skills/a-b-problem`、`skills/tetr-io`；
 - **Eval**：`eval/run_eval.py` 批量运行 JSONL 任务，记录 pass@1、skill_loaded、steps、tokens；
   支持 `--no-skills`、`--disable-tools`、`--repeat`；
-- **WebUI**：`python -m harness.webui`（FastAPI + 原生单页）；对话 SSE、skills 查看/选择、
-  eval 结果查看、待办 CRUD、系统资源监控；
+- **WebUI**：`python -m harness.webui`（FastAPI + 原生单页）；对话 SSE、provider 临时切换、
+  skills 查看/选择、配置设置、监控调度/编辑、eval 查看、待办编辑与系统资源监控；
 - **单轮流式 CLI**：`python -m harness.cli "问题"`，支持 `--provider --system --config --no-stream --temperature`
   （CLI 不带 tools；工具循环用 `harness.demo`）；
 - **事件 trace**：JSONL（`run_start / step_start / llm_request / llm_result / tool_call / tool_result / run_end`）；
-- **YAML 配置**：`config.yaml`（默认，提交）+ `config.local.yaml`（个人，gitignore）；
+- **YAML 配置**：`config.yaml`（默认，提交）+ `config.local.yaml`（个人，gitignore）；支持按 provider
+  分 profile，WebUI 设置页用表单或原始 YAML 编辑 **config.local.yaml**；
 - **测试 / CI / pre-commit**：`pytest`、GitHub Actions、`.githooks/pre-commit`。
 
 ## 快速开始
@@ -49,9 +50,11 @@ llama-server -m /path/to/model.gguf -ngl 99 -c 4096 -fa on --jinja \
 ```yaml
 client:
   provider: deepseek
-  api_key: 'sk-...'
-  model: deepseek-flash
-  base_url: https://api.deepseek.com
+providers:
+  deepseek:
+    api_key: 'sk-...'
+    model: deepseek-flash
+    base_url: https://api.deepseek.com
 ```
 
 也可以临时用环境变量覆盖（优先级见下）：
@@ -60,9 +63,10 @@ set "HARNESS_PROVIDER=deepseek"
 set "DEEPSEEK_API_KEY=sk-..."
 ```
 
-### 3) 配置 config.yaml
+### 3) 配置 config.yaml / config.local.yaml
 
-可以直接在本地的 `config.yaml` 中更改，或是另外创建一个 `config.local.yaml`：
+`config.yaml` 是仓库默认值；个人配置写在 `config.local.yaml`（优先级更高）。WebUI 设置页编辑的是
+**config.local.yaml**，不会修改 `config.yaml`。可以直接编辑这些文件，也可以：
 
 ```yaml
 repo: 'D:\A_B Problem'
@@ -73,16 +77,30 @@ agent:
     Respond to the user's question in the same language as the user's prompt.
 
 client:
-  provider: llamacpp
-  base_url: http://127.0.0.1:8080/v1
-  model: qwen3-8b
-  api_key: llamacpp
-  # 用 DeepSeek 时改成：
-  # provider: deepseek
-  # api_key: 'sk-...'
-  # model: deepseek-flash
-  # base_url: https://api.deepseek.com
+  provider: deepseek
+
+providers:
+  deepseek:
+    base_url: https://api.deepseek.com
+    model: deepseek-flash
+  llamacpp:
+    base_url: http://127.0.0.1:8080/v1
+    model: Qwen3-8B
 ```
+
+API key 不放进 config.yaml，请放在 `config.local.yaml`：
+
+```yaml
+providers:
+  deepseek:
+    api_key: 'sk-...'
+```
+
+旧的扁平 `client.provider / base_url / model / api_key` 仍然兼容；`provider: llama` 也会被识别为
+`llamacpp`。WebUI 表单保存时只会写 `config.local.yaml`，并把本地旧的扁平 `client.api_key`
+迁移到 `providers.<provider>.api_key`；写入的 `repo`、`agent.system_prompt`、provider 的
+`base_url/model` 会成为本地覆盖。YAML 模式同样只编辑 `config.local.yaml`，其中已有 API key
+显示为掩码；新增或修改 API key 请使用表单。
 
 也可以用环境变量 `HARNESS_REPO`（优先级：`config` > `HARNESS_REPO` 兜底）。
 
@@ -124,7 +142,7 @@ python -m eval.run_eval --tasks eval/tasks/tetr-io.jsonl --repeat 1 --provider d
 |---|---|
 | `python -m harness.cli "..."` | 单轮流式对话，无 tools（+ timings） |
 | `python -m harness.demo [prompt]` | Agent 工具循环 demo（含 skills/load_skill） |
-| `python -m harness.webui [--port 8000]` | 本地 WebUI：对话 / skills / eval / 待办 |
+| `python -m harness.webui [--host 127.0.0.1] [--port 8000]` | 本地 WebUI：对话 / skills / eval / 待办 / 监控 / 系统 / 设置 |
 | `python -m pytest -q` | 单元测试 |
 | `git config core.hooksPath .githooks` | 启用 pre-commit |
 | `python -m eval.run_eval --tasks ...` | 批量评测（pass@1、skill_loaded、steps、tokens） |
@@ -136,7 +154,7 @@ config.yaml + config.local.yaml
             │ load_config()
             ▼
           cfg ──┬── system_prompt / repo_path
-                ├── ModelClient(cfg=cfg) ──────► llama.cpp / DeepSeek
+                ├── ModelClient(cfg=cfg) ──────► providers[provider] → llama.cpp / DeepSeek
                 └── discover(skills/) → name+description 索引 → system prompt
 demo.py ── run_agent(system, root, skills_dir, emit)
                 ├── client.chat(tools=TOOLS)
@@ -146,15 +164,18 @@ cli.py ── ModelClient(cfg=cfg) 单轮流式（无 tools）
 
 ```
 - `harness/client.py`：`ModelClient(..., cfg=cfg).chat()` → `ChatResult(...)`；
-  `cfg["client"]` 的 provider/base_url/model/api_key 会被读取（环境变量可覆盖）；
+  优先读取 `cfg["providers"][provider]`，兼容旧的 `cfg["client"]` 扁平字段（环境变量可覆盖）；
 - `harness/skills.py`：`SKILLS_DIR`、`discover(skills_dir)`、`index_text(skills)`；
 - `harness/tools.py`：工具 schema + `dispatch(name, args, root, skills_dir)`；
-  查询型工具（`read_file`/`grep`/`add`/`now_time`/`load_skill`/`tetra_league`/`weather_forecast`）可并发；
+  `read_file`/`grep`/`add`/`now_time`/`load_skill`/`tetra_league`/`weather_forecast` 属于并行安全工具，
+  由 `run_agent` 决定并发或串行执行；
 - `harness/agent.py`：`run_agent(prompt, client, *, max_steps=12, system, root, skills_dir, disabled_tools, emit)`；
 - `harness/trace.py`：`Trace(path).write(event)`，每次事件加 `ts`；
 - `skills/`：`skills/a-b-problem/`、`skills/tetr-io/`；
 - `eval/run_eval.py`：JSONL 任务 × repeat；结果与 trace 写入 `runs/eval/<timestamp>/`（`runs/` 已 gitignore）；
-- `harness/webui.py` + `web/index.html`：FastAPI WebUI；SSE 对话、skills、eval 查看、待办 API。
+- `harness/webui.py` + `web/index.html`：FastAPI WebUI；SSE 对话、provider 切换、配置设置、监控调度、
+  skills/eval 查看、待办与系统资源 API；
+- `harness/monitors.py`：监控定义的 JSON 持久化、后台调度、立即运行和并发执行。
 
 ## Skills
 
@@ -173,6 +194,8 @@ skills/
 
 - `SKILL.md` 必须有 YAML frontmatter：`name` 和 `description`；
 - `name` 只能包含小写字母、数字、连字符（≤64 字符，无首尾/连续连字符），目录名与 `name` 一致；
+  加载和索引统一以目录名为身份，`name` 与目录名不一致时会记录 warning 并使用目录名；
+- frontmatter 无法解析或不是映射的 skill 会被跳过并记录 warning，不会拖垮其他 skill；
 - 正文写“何时使用、仓库地图、构建/测试、改动流程”，细节放进 `references/`；
 - 系统提示只放 `name: description` 索引；模型需要时调用 `load_skill(name)`，读参考文件用
   `load_skill(name, file="references/api.md")`；
@@ -202,7 +225,8 @@ skills/
 ## Eval
 
 - 任务：`eval/tasks/a-b-problem.jsonl`（10 题）与 `eval/tasks/tetr-io.jsonl`（6 题术语）；
-- 支持的选项：`--repeat`、`--no-skills`、`--provider/--model/--base-url`、`--disable-tools`；
+- 支持的选项：`--tasks`（必填）、`--repeat`、`--no-skills`、`--provider/--model/--base-url`、
+  `--max-steps`、`--disable-tools`、`--out`、`--no-trace`；
 - `--disable-tools tetra_league` 会同时从工具 schema 移除并阻止 dispatch，TETR 术语评测不会访问 API；
 - 指标：pass@1、skill_loaded、平均 steps、平均累计 prompt/completion tokens；
 - 结果和 trace 在 `runs/eval/<timestamp>/`，不会被提交。
@@ -237,14 +261,30 @@ python -m harness.webui
 
 - **对话**：勾选要启用的 skills（默认全部可用 skill），发送后以 SSE 展示每一步的
   `reasoning_content`、工具调用、工具结果和最终回复；每次发送是一次独立的 agent run，
-  不保留多轮上下文；当前是步骤级 SSE，不是 token 级流式；
+  不保留多轮上下文；当前是步骤级 SSE，不是 token 级流式；发送时还可以临时选择本次
+  provider（跟随全局默认 / DeepSeek / 本地 Qwen）；
 - **Skills**：列表来自 `skills/*/SKILL.md`（只显示有 description 的条目），可查看正文；
 - **Eval**：只读查看 `eval/tasks/*.jsonl` 和 `runs/eval/*/results.jsonl`；
   不会从页面启动评测；
-- **待办**：`/api/todos` CRUD，数据保存在 `data/todos.json`（已 gitignore）；
+- **待办**：`/api/todos` CRUD，页面支持勾选完成、原地编辑文本和删除；数据保存在
+  `data/todos.json`（已 gitignore）；
+- **监控**：监控定义保存在 `data/monitors.json`；后台调度器每 5 秒检查一次到期任务，
+  新启用任务数秒后首次运行；每个任务按 interval 调用一次 `run_agent` 并保存最近结果；
+  任务提示会带上仓库根目录，提到文件路径时要求先用 `read_file` 读取实际内容；首次运行
+  输出完整基线，后续输出按任务说明；结果只在监控页展示（没有外部推送）；调度器只在
+  WebUI 服务运行期间工作；监控卡片支持编辑名称、间隔和任务说明；
+- **设置**：表单和原始 YAML 都编辑 `config.local.yaml`（优先级高于 `config.yaml`，不改
+  `config.yaml`）；表单编辑默认 provider、repo、system_prompt 和各 provider 的
+  base_url/model/api_key。WebUI 保存的 API key 只写入 `config.local.yaml`，页面只显示“已设置/未设置”；
+  YAML 中已有 key 显示为 `***已设置***`，保存时还原，新增/修改 key 必须使用表单；
+  配置读取失败时只返回安全的错误摘要，不返回 YAML 片段或 key；如果本地配置损坏，可在
+  YAML 编辑器粘贴修复后的完整配置，API key 修复后通过表单重新填写；
 - **系统**：CPU、内存、显存、GPU 利用率、GPU 温度；每 2 秒轮询，前端保留最近 60 个点画迷你折线；
   CPU/内存来自 `psutil`，显存/GPU 指标来自 `nvidia-smi`，无 GPU 时显示“不可用”；
-- 其他 API：`/api/skills`、`/api/chat`、`/api/system`、`/api/eval/tasks`、`/api/eval/runs`；
+- 并发：监控和对话共享 `ProviderGate`；本地 `llamacpp` 同时最多 1 个模型调用，`deepseek`
+  最多 4 个；监控调度最多 4 个任务并发；
+- 其他 API：`/api/health`、`/api/skills`、`/api/chat`、`/api/config`、`/api/config/yaml`、
+  `/api/monitors`、`/api/todos`、`/api/system`、`/api/eval/tasks`、`/api/eval/runs`；
 - 服务默认只监听 `127.0.0.1`，没有登录鉴权；不要直接暴露到公网。
 
 ## 数据与隐私
@@ -254,6 +294,7 @@ python -m harness.webui
 | 路径 | 内容 |
 |---|---|
 | `data/todos.json` | WebUI 待办；首次写入时自动创建 `data/` |
+| `data/monitors.json` | 监控定义、prompt、上次结果和错误；包含写进任务说明的内容 |
 | `runs/` | demo/eval trace 与评测结果（包含 prompt、模型输出、工具结果） |
 | `config.local.yaml`、`.env` | 本地配置与 API key |
 | `skills/*`（除 `a-b-problem`、`tetr-io`） | 本地研究用 skill |
@@ -261,6 +302,11 @@ python -m harness.webui
 | `*.gguf`、`.venv/`、缓存 | 模型、虚拟环境与缓存 |
 
 - `data/todos.json` 不会被 clone 带过来；备份请单独复制该文件，清空就删除它；
+- `data/todos.json` 损坏（非法 JSON 或不是对象数组）时 WebUI 会报错并拒绝覆盖；修复或恢复
+  文件后才能继续修改待办；
+- WebUI 设置页只写入 `config.local.yaml`，不修改 `config.yaml`；保存表单时本地旧的扁平
+  API key 会迁移到 `providers.<provider>.api_key`；YAML 模式只返回掩码 key，直接输入新 key
+  会被拒绝；配置解析错误只返回安全摘要，不会把 YAML 片段或 API key 回传给浏览器；
 - 天气查询会把 `location`（城市名）或 `latitude`/`longitude` 发送给 Open-Meteo；不需要 API key；
 - WebUI 对话不会写入 `runs/`，只保留在当前页面；评测与 demo 的 trace 才会写入 `runs/`；
 - `api_key` 只放在 `config.local.yaml` 或环境变量里，不要写进 `config.yaml` / README；
@@ -270,14 +316,16 @@ python -m harness.webui
 
 | 变量 | 用途 |
 |---|---|
-| `HARNESS_PROVIDER` | `llamacpp`（默认）/ `deepseek` |
-| `HARNESS_BASE_URL` | 覆盖 `client.base_url`（两个 provider 通用） |
-| `HARNESS_MODEL` | 覆盖 `client.model`（两个 provider 通用） |
+| `HARNESS_PROVIDER` | `llamacpp`（默认）/ `deepseek`（兼容 `llama` 别名） |
+| `HARNESS_BASE_URL` | 覆盖所选 provider 的 base_url（两个 provider 通用） |
+| `HARNESS_MODEL` | 覆盖所选 provider 的 model（两个 provider 通用） |
 | `HARNESS_API_KEY` | llamacpp 的 api key（默认 `llama`） |
 | `DEEPSEEK_API_KEY` | DeepSeek 的 api key |
 | `HARNESS_REPO` | 仓库路径兜底（`repo` 在 config 中优先） |
 
 > 注意：env 的优先级高于 config；之前 shell 里设置过的 `HARNESS_*` 会盖过 `config.local.yaml`。
+> WebUI 设置页会提示哪些环境变量正在覆盖配置；WebUI 的“本次模型”只临时覆盖 provider 选择，
+> base_url/model 仍可能被环境变量覆盖。
 
 ## 当前不包含
 
@@ -289,6 +337,10 @@ python -m harness.webui
 
 - Qwen3-8B（Contributor 本地 4096 context）有时不加载 skill（A_B：6/10，TETR：5/6），且会重复调用 `load_skill`、把 context 撑爆；需要 harness 侧去重、自动加载或工具 gating；
 - DeepSeek 在 A_B 上即使没有 skill 也能 10/10，但成本高（约 39k 累计 prompt tokens/题）；skill 对强模型主要是效率优化；
+- 监控调度只在 WebUI 进程存活时运行；当前没有基于规则的 diff/阈值触发（每个 interval 都会调用 Agent），
+  也还没有 Telegram/邮件/桌面推送；
+- 配置表单和 YAML 保存会重写 `config.local.yaml`（可能丢失注释）；`config.yaml` 不会被 WebUI 修改；
+  API key 只能通过表单新增或修改；
 - 目前只有只读工具，没有 sandbox、写文件与上下文压缩。
 
 ## 相关

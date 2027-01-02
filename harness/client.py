@@ -5,6 +5,30 @@ from dataclasses import dataclass
 from openai import OpenAI
 
 
+PROVIDER_DEFAULTS = {
+    "deepseek": {
+        "base_url": "https://api.deepseek.com",
+        "model": "deepseek-flash",
+    },
+    "llamacpp": {
+        "base_url": "http://127.0.0.1:8080/v1",
+        "model": "Qwen3-8B",
+    },
+}
+
+LOCAL_PROVIDER_ALIASES = {"llama", "llama.cpp", "llama-cpp", "local", "llamacpp"}
+
+
+def normalize_provider(value) -> str:
+    """Accept the legacy 'llama' spelling and use the canonical provider name."""
+    text = (value or "").strip().lower()
+    if not text:
+        return "llamacpp"
+    if text in LOCAL_PROVIDER_ALIASES:
+        return "llamacpp"
+    return text
+
+
 @dataclass
 class ChatResult:
     message: dict            # role / content / reasoning_content / tool_calls
@@ -16,16 +40,61 @@ class ChatResult:
 
 class ModelClient:
     def __init__(self, provider=None, base_url=None, api_key=None, model=None, cfg=None):
-        c = (cfg or {}).get("client") or {}
-        self.provider = provider or os.environ.get("HARNESS_PROVIDER") or c.get("provider") or "llamacpp"
+        cfg = cfg or {}
+        c = cfg.get("client") or {}
+        raw_providers = cfg.get("providers") or {}
+        providers = {}
+        if isinstance(raw_providers, dict):
+            for name, value in raw_providers.items():
+                if isinstance(value, dict):
+                    providers[normalize_provider(name)] = value
+        flat_provider = normalize_provider(c.get("provider") or "llamacpp")
+        self.provider = normalize_provider(
+            provider or os.environ.get("HARNESS_PROVIDER") or flat_provider)
+        profile = providers.get(self.provider) if isinstance(providers, dict) else {}
+        profile = profile if isinstance(profile, dict) else {}
+        same_as_flat = self.provider == flat_provider
+        env_base_url = os.environ.get("HARNESS_BASE_URL")
+        env_model = os.environ.get("HARNESS_MODEL")
+
         if self.provider == "deepseek":
-            self.base_url = base_url or os.environ.get("HARNESS_BASE_URL") or c.get("base_url") or "https://api.deepseek.com"
-            self.api_key = api_key or os.environ.get("DEEPSEEK_API_KEY") or c.get("api_key") or ""
-            self.model = model or os.environ.get("HARNESS_MODEL") or c.get("model") or "deepseek-flash"
+            self.base_url = (
+                base_url
+                or env_base_url
+                or profile.get("base_url")
+                or (c.get("base_url") if same_as_flat else None)
+                or PROVIDER_DEFAULTS["deepseek"]["base_url"]
+            )
+            configured_key = profile.get("api_key")
+            if not configured_key and same_as_flat:
+                configured_key = c.get("api_key")
+            self.api_key = api_key or os.environ.get("DEEPSEEK_API_KEY") or configured_key or ""
+            self.model = (
+                model
+                or env_model
+                or profile.get("model")
+                or (c.get("model") if same_as_flat else None)
+                or PROVIDER_DEFAULTS["deepseek"]["model"]
+            )
         else:
-            self.base_url = base_url or os.environ.get("HARNESS_BASE_URL") or c.get("base_url") or "http://127.0.0.1:8080/v1"
-            self.api_key = api_key or os.environ.get("HARNESS_API_KEY") or c.get("api_key") or "llama"
-            self.model = model or os.environ.get("HARNESS_MODEL") or c.get("model") or self._auto_model()
+            self.base_url = (
+                base_url
+                or env_base_url
+                or profile.get("base_url")
+                or (c.get("base_url") if same_as_flat else None)
+                or PROVIDER_DEFAULTS["llamacpp"]["base_url"]
+            )
+            configured_key = profile.get("api_key")
+            if not configured_key and same_as_flat:
+                configured_key = c.get("api_key")
+            self.api_key = api_key or os.environ.get("HARNESS_API_KEY") or configured_key or "llama"
+            self.model = (
+                model
+                or env_model
+                or profile.get("model")
+                or (c.get("model") if same_as_flat else None)
+                or self._auto_model()
+            )
         self._client = OpenAI(base_url=self.base_url, api_key=self.api_key, timeout=300)
 
     def _auto_model(self):

@@ -1,4 +1,5 @@
 import json
+import os
 import time
 
 import pytest
@@ -126,3 +127,22 @@ def test_tetra_league_cache_uses_milliseconds(monkeypatch):
     clock[0] += 301
     tools.dispatch("tetra_league", {"user": "SomeUser"})
     assert len(calls) == 2
+
+
+def test_safe_file_access_does_not_follow_directory_symlinks(tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    secret = outside / "secret.txt"
+    secret.write_text("outside-access-secret\n", encoding="utf-8")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    link = repo / "link"
+    try:
+        os.symlink(outside, link, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("directory symlinks are not available in this environment")
+
+    assert tools.read_file("link/secret.txt", root=str(repo)).startswith("ERROR:")
+    assert tools.grep("outside-access-secret", path="link", root=str(repo)).startswith("ERROR:")
+    assert "outside-access-secret" not in tools.grep(
+        "outside-access-secret", root=str(repo))

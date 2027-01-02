@@ -39,13 +39,20 @@ def build_system(cfg, use_skills):
 
 
 def tool_calls(events):
-    return [(e.get("name"), e.get("arguments") or {})
-            for e in events if e.get("event") == "tool_call"]
+    calls = []
+    for e in events:
+        if e.get("event") != "tool_call":
+            continue
+        args = e.get("arguments")
+        if not isinstance(args, dict):
+            args = {}
+        calls.append((e.get("name"), args))
+    return calls
 
 
 def skill_loads(events):
     return [args.get("name") for name, args in tool_calls(events)
-            if name == "load_skill"]
+            if name == "load_skill" and args.get("name")]
 
 
 def usage_total(events):

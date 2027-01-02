@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
   <title>Personal Intelligence Lab</title>
   <style>
     :root {
@@ -61,6 +62,25 @@
       color: var(--text);
       outline: none;
     }
+    select {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 7px 9px;
+      background: #fff;
+      color: var(--text);
+      font: inherit;
+    }
+    input[type="password"], input[type="number"] {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px 10px;
+      background: #fff;
+      color: var(--text);
+      font: inherit;
+      outline: none;
+    }
+    input[type="password"]:focus, input[type="number"]:focus { border-color: var(--accent); }
     input[type="text"]:focus, textarea:focus { border-color: var(--accent); }
     textarea { resize: vertical; }
     nav.tabs {
@@ -165,6 +185,7 @@
     .todo-item input[type="checkbox"] { margin-top: 3px; }
     .todo-text { flex: 1; white-space: pre-wrap; word-break: break-word; }
     .todo-text.done { color: var(--muted); text-decoration: line-through; }
+    .todo-edit-input { flex: 1; min-width: 160px; }
     .empty { color: var(--muted); padding: 8px 0; }
     .metric-grid {
       display: grid;
@@ -200,6 +221,85 @@
       stroke-width: 1.6;
       vector-effect: non-scaling-stroke;
     }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 0 12px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 10px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .field input, .field select, .field textarea { color: var(--text); }
+    .warning {
+      color: #8a5a00;
+      background: #fff8e1;
+      border: 1px solid #f1d58c;
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-top: 8px;
+      white-space: pre-wrap;
+      font-size: 12px;
+    }
+    .warning[hidden] { display: none; }
+    .monitor-card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 12px;
+      margin-top: 10px;
+      background: #fff;
+    }
+    .monitor-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .monitor-meta { color: var(--muted); font-size: 12px; margin-top: 5px; white-space: pre-wrap; }
+    .monitor-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 0;
+    }
+    .monitor-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.45;
+    }
+    .monitor-tag.enabled {
+      color: #176b34;
+      background: #e8f7ee;
+      border-color: #b7e2c5;
+    }
+    .monitor-tag.disabled {
+      color: #a22121;
+      background: #fdecec;
+      border-color: #f5baba;
+    }
+    .monitor-tag.running {
+      color: #1d4ed8;
+      background: #e8f0ff;
+      border-color: #b9ccff;
+    }
+    .monitor-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .monitor-result { margin-top: 8px; }
+    .yaml-editor {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.45;
+    }
     @media (max-width: 720px) {
       header, nav.tabs, main { padding-left: 12px; padding-right: 12px; }
       .row-between { align-items: flex-start; }
@@ -220,7 +320,9 @@
     <button class="tab-btn" data-tab="skills">Skills</button>
     <button class="tab-btn" data-tab="eval">Eval</button>
     <button class="tab-btn" data-tab="todos">待办</button>
+    <button class="tab-btn" data-tab="monitors">监控</button>
     <button class="tab-btn" data-tab="system">系统</button>
+    <button class="tab-btn" data-tab="settings">设置</button>
   </nav>
 
   <main>
@@ -237,6 +339,15 @@
         <div class="row-between" style="margin-top:8px">
           <span class="muted">每次发送是一次独立的 agent run；当前单页不保留多轮上下文。</span>
           <button id="chat-send" class="primary" type="button">发送</button>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <label class="muted" for="chat-provider">本次模型</label>
+          <select id="chat-provider">
+            <option value="">跟随全局默认</option>
+            <option value="deepseek">DeepSeek（云端）</option>
+            <option value="llamacpp">本地 Qwen</option>
+          </select>
+          <span class="muted">只影响本次对话，不修改配置</span>
         </div>
       </div>
       <div id="chat-log"></div>
@@ -280,6 +391,34 @@
         </div>
         <div id="todo-list" style="margin-top:10px"></div>
         <div class="muted" style="margin-top:10px">数据保存在本地 data/todos.json（已加入 .gitignore）。</div>
+      </div>
+    </section>
+
+    <section id="tab-monitors" class="tab-panel">
+      <div class="card">
+        <div class="row-between">
+          <h2 style="margin:0">监控任务</h2>
+          <button id="monitor-refresh" type="button">刷新</button>
+        </div>
+        <div class="muted">后台每隔一段时间运行一次 Agent；只在 WebUI 服务运行期间生效。新启用的任务会在数秒后执行首次检查。任务卡片上可编辑名称、间隔和任务说明。</div>
+        <div class="form-grid" style="margin-top:12px">
+          <label class="field" for="monitor-name">名称
+            <input id="monitor-name" type="text" placeholder="例如：北京天气">
+          </label>
+          <label class="field" for="monitor-interval">间隔（分钟）
+            <input id="monitor-interval" type="number" min="1" max="10080" value="60">
+          </label>
+        </div>
+        <label class="field" for="monitor-prompt">任务说明
+          <textarea id="monitor-prompt" rows="3" placeholder="检查明天是否会下雨，并给出是否需要带伞的建议。"></textarea>
+        </label>
+        <div class="row">
+          <label class="skill-check" id="monitor-enabled-wrap"><input id="monitor-enabled" type="checkbox" checked> 创建后启用</label>
+          <button id="monitor-add" class="primary" type="button">添加监控</button>
+          <button id="monitor-cancel-edit" type="button" hidden>取消编辑</button>
+          <span id="monitor-status" class="muted"></span>
+        </div>
+        <div id="monitor-list"></div>
       </div>
     </section>
 
@@ -345,6 +484,77 @@
         <div class="muted" id="system-gpu-note" style="margin-top:10px"></div>
       </div>
     </section>
+
+    <section id="tab-settings" class="tab-panel">
+      <div class="card">
+        <div class="row-between">
+          <h2 style="margin:0">模型与基础设置</h2>
+          <button id="config-refresh" type="button">重新读取</button>
+        </div>
+        <div id="config-env-warning" class="warning" hidden></div>
+        <div id="config-provider-warning" class="warning" hidden></div>
+        <div class="muted" style="margin-top:8px">
+          编辑目标：<code>config.local.yaml</code>（优先级高于 config.yaml；config.yaml 保持仓库默认值）。
+        </div>
+        <div class="form-grid" style="margin-top:12px">
+          <label class="field" for="cfg-provider">默认模型
+            <select id="cfg-provider">
+              <option value="deepseek">DeepSeek（云端）</option>
+              <option value="llamacpp">本地 Qwen</option>
+            </select>
+          </label>
+          <label class="field" for="cfg-repo">repo
+            <input id="cfg-repo" type="text" placeholder="本地仓库路径">
+          </label>
+        </div>
+        <label class="field" for="cfg-system-prompt">system prompt
+          <textarea id="cfg-system-prompt" rows="4"></textarea>
+        </label>
+
+        <h3>Provider 配置</h3>
+        <div class="muted" style="margin-bottom:8px">API key 只写入 config.local.yaml；这里不会显示已有 key。</div>
+        <div class="form-grid">
+          <label class="field" for="cfg-deepseek-base-url">DeepSeek base_url
+            <input id="cfg-deepseek-base-url" type="text">
+          </label>
+          <label class="field" for="cfg-deepseek-model">DeepSeek model
+            <input id="cfg-deepseek-model" type="text">
+          </label>
+          <label class="field" for="cfg-deepseek-api-key">DeepSeek API key
+            <input id="cfg-deepseek-api-key" type="password" autocomplete="off">
+          </label>
+          <label class="field" for="cfg-llamacpp-base-url">本地 Qwen base_url
+            <input id="cfg-llamacpp-base-url" type="text">
+          </label>
+          <label class="field" for="cfg-llamacpp-model">本地 Qwen model
+            <input id="cfg-llamacpp-model" type="text">
+          </label>
+          <label class="field" for="cfg-llamacpp-api-key">本地 Qwen API key
+            <input id="cfg-llamacpp-api-key" type="password" autocomplete="off">
+          </label>
+        </div>
+        <div class="row">
+          <button id="config-save" class="primary" type="button">保存到 config.local.yaml</button>
+          <span id="config-status" class="muted"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row-between">
+          <h2 style="margin:0">config.local.yaml（YAML 模式）</h2>
+          <button id="config-yaml-reload" type="button">重新读取</button>
+        </div>
+        <div class="muted">
+          只编辑 config.local.yaml。已有 API key 显示为 <code>***已设置***</code>；保留占位符保存不会修改 key，
+          新增或修改 API key 请使用上方表单。YAML 保存会重新格式化文件，可能丢失注释。
+        </div>
+        <textarea id="config-yaml" class="yaml-editor" rows="14" spellcheck="false" style="margin-top:8px"></textarea>
+        <div class="row" style="margin-top:8px">
+          <button id="config-yaml-save" class="primary" type="button">保存 YAML</button>
+          <span id="config-yaml-status" class="muted"></span>
+        </div>
+      </div>
+    </section>
   </main>
 
   <script>
@@ -369,7 +579,20 @@
       const response = await fetch(url, options);
       if (!response.ok) {
         const text = await response.text();
-        throw new Error(text || `HTTP ${response.status}`);
+        let message = text || `HTTP ${response.status}`;
+        try {
+          const payload = JSON.parse(text);
+          if (payload && typeof payload.detail === "string") {
+            message = payload.detail;
+          } else if (payload && payload.detail !== undefined) {
+            message = JSON.stringify(payload.detail);
+          }
+        } catch (ignored) {
+          // 非 JSON 错误响应，保留原文。
+        }
+        const error = new Error(message);
+        error.status = response.status;
+        throw error;
       }
       return response.json();
     }
@@ -384,7 +607,11 @@
     }
 
     for (const button of $$(".tab-btn")) {
-      button.addEventListener("click", () => activatedTab(button.dataset.tab));
+      button.addEventListener("click", () => {
+        activatedTab(button.dataset.tab);
+        if (button.dataset.tab === "monitors") loadMonitors();
+        if (button.dataset.tab === "settings") loadSettings();
+      });
     }
 
     let allSkills = [];
@@ -498,6 +725,7 @@
       const message = input.value.trim();
       if (!message || send.disabled) return;
       const skills = selectedSkills();
+      const provider = $("#chat-provider").value || null;
       send.disabled = true;
       input.disabled = true;
 
@@ -516,7 +744,7 @@
         const response = await fetch("/api/chat", {
           method: "POST",
           headers: jsonHeaders,
-          body: JSON.stringify({message, skills}),
+          body: JSON.stringify({message, skills, provider}),
         });
         if (!response.ok) {
           throw new Error(await response.text());
@@ -694,6 +922,52 @@
             }
           });
           const text = el("div", "todo-text" + (todo.done ? " done" : ""), todo.text);
+          const edit = el("button", "", "编辑");
+          edit.type = "button";
+          edit.addEventListener("click", () => {
+            const input = document.createElement("input");
+            input.type = "text";
+            input.className = "todo-edit-input";
+            input.value = todo.text;
+            const save = el("button", "primary", "保存");
+            save.type = "button";
+            const cancel = el("button", "", "取消");
+            cancel.type = "button";
+
+            const saveEdit = async () => {
+              const newText = input.value.trim();
+              if (!newText) {
+                setStatus("待办内容不能为空", true);
+                input.focus();
+                return;
+              }
+              save.disabled = true;
+              try {
+                await requestJSON("/api/todos/" + encodeURIComponent(todo.id), {
+                  method: "PATCH",
+                  headers: jsonHeaders,
+                  body: JSON.stringify({text: newText}),
+                });
+                await loadTodos();
+              } catch (error) {
+                save.disabled = false;
+                setStatus("待办修改失败：" + error.message, true);
+              }
+            };
+            save.addEventListener("click", saveEdit);
+            cancel.addEventListener("click", loadTodos);
+            input.addEventListener("keydown", (event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                saveEdit();
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                loadTodos();
+              }
+            });
+            row.replaceChildren(checkbox, input, save, cancel);
+            input.focus();
+          });
           const remove = el("button", "danger", "删除");
           remove.type = "button";
           remove.addEventListener("click", async () => {
@@ -704,7 +978,7 @@
               setStatus("待办删除失败：" + error.message, true);
             }
           });
-          row.append(checkbox, text, remove);
+          row.append(checkbox, text, edit, remove);
           box.append(row);
         }
       } catch (error) {
@@ -847,6 +1121,321 @@
       else startSystemPolling();
     });
 
+    const openMonitorResults = new Set();
+    let editingMonitorId = null;
+
+    function formatDateTime(value) {
+      if (!value) return "--";
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+    }
+
+    function showNotice(id, message) {
+      const node = document.getElementById(id);
+      if (!node) return;
+      node.textContent = message || "";
+      node.hidden = !message;
+    }
+
+    function setConfigStatus(id, message) {
+      const node = document.getElementById(id);
+      if (node) node.textContent = message || "";
+    }
+
+    function resetMonitorForm() {
+      editingMonitorId = null;
+      $("#monitor-name").value = "";
+      $("#monitor-interval").value = "60";
+      $("#monitor-prompt").value = "";
+      $("#monitor-enabled").checked = true;
+      $("#monitor-enabled-wrap").hidden = false;
+      $("#monitor-add").textContent = "添加监控";
+      $("#monitor-cancel-edit").hidden = true;
+    }
+
+    function startMonitorEdit(monitor) {
+      editingMonitorId = monitor.id;
+      $("#monitor-name").value = monitor.name || "";
+      $("#monitor-interval").value = monitor.interval_minutes || 60;
+      $("#monitor-prompt").value = monitor.prompt || "";
+      $("#monitor-enabled-wrap").hidden = true;
+      $("#monitor-add").textContent = "保存修改";
+      $("#monitor-cancel-edit").hidden = false;
+      $("#monitor-status").textContent = "正在编辑「" + monitor.name + "」";
+      $("#monitor-name").scrollIntoView({block: "center"});
+      $("#monitor-name").focus();
+    }
+
+    async function loadMonitors() {
+      const box = $("#monitor-list");
+      try {
+        const monitors = await requestJSON("/api/monitors");
+        box.replaceChildren();
+        if (!monitors.length) {
+          box.append(el("div", "empty", "暂无监控任务。"));
+          return;
+        }
+        for (const monitor of monitors) {
+          const card = el("div", "monitor-card");
+          const head = el("div", "monitor-head");
+          const info = el("div");
+          const lastState = monitor.running && !monitor.last_status ? "首次运行中"
+            : monitor.last_status === "ok" ? "成功"
+            : monitor.last_status === "error" ? "错误" : "未运行";
+          const title = el("h3", "monitor-title");
+          title.append(el("span", "", monitor.name));
+          title.append(el(
+            "span",
+            "monitor-tag " + (monitor.enabled ? "enabled" : "disabled"),
+            monitor.enabled ? "启用" : "停用",
+          ));
+          if (monitor.running) {
+            title.append(el("span", "monitor-tag running", "运行中"));
+          }
+          info.append(title);
+          info.append(el("div", "monitor-meta",
+            "每 " + monitor.interval_minutes + " 分钟 · 上次 " +
+            formatDateTime(monitor.last_run_at) + " · " + lastState));
+          info.append(el("div", "monitor-meta", monitor.prompt));
+
+          const actions = el("div", "monitor-actions");
+          const editButton = el("button", "", "编辑");
+          editButton.type = "button";
+          editButton.addEventListener("click", () => startMonitorEdit(monitor));
+          const runButton = el("button", "", "立即运行");
+          runButton.type = "button";
+          runButton.disabled = !!monitor.running;
+          runButton.addEventListener("click", async () => {
+            runButton.disabled = true;
+            try {
+              await requestJSON("/api/monitors/" + encodeURIComponent(monitor.id) + "/run",
+                {method: "POST"});
+              $("#monitor-status").textContent = "已排队：" + monitor.name;
+              await loadMonitors();
+            } catch (error) {
+              if (error.status === 409) {
+                $("#monitor-status").textContent = "该监控正在运行中，等待本次完成即可";
+                await loadMonitors();
+              } else {
+                $("#monitor-status").textContent = "运行失败：" + error.message;
+              }
+            } finally {
+              runButton.disabled = false;
+            }
+          });
+          const toggleButton = el("button", "", monitor.enabled ? "停用" : "启用");
+          toggleButton.type = "button";
+          toggleButton.addEventListener("click", async () => {
+            toggleButton.disabled = true;
+            try {
+              await requestJSON("/api/monitors/" + encodeURIComponent(monitor.id), {
+                method: "PATCH",
+                headers: jsonHeaders,
+                body: JSON.stringify({enabled: !monitor.enabled}),
+              });
+              await loadMonitors();
+            } catch (error) {
+              $("#monitor-status").textContent = "更新失败：" + error.message;
+            } finally {
+              toggleButton.disabled = false;
+            }
+          });
+          const deleteButton = el("button", "danger", "删除");
+          deleteButton.type = "button";
+          deleteButton.addEventListener("click", async () => {
+            if (!window.confirm("删除监控「" + monitor.name + "」？")) return;
+            deleteButton.disabled = true;
+            try {
+              await requestJSON("/api/monitors/" + encodeURIComponent(monitor.id),
+                {method: "DELETE"});
+              openMonitorResults.delete(monitor.id);
+              await loadMonitors();
+            } catch (error) {
+              $("#monitor-status").textContent = error.status === 409
+                ? "该监控正在运行，等本次完成后再删除"
+                : "删除失败：" + error.message;
+            } finally {
+              deleteButton.disabled = false;
+            }
+          });
+          actions.append(editButton, runButton, toggleButton, deleteButton);
+          head.append(info, actions);
+          card.append(head);
+
+          if (monitor.last_error || monitor.last_result) {
+            const details = el("details", "monitor-result");
+            details.open = openMonitorResults.has(monitor.id);
+            details.addEventListener("toggle", () => {
+              if (details.open) openMonitorResults.add(monitor.id);
+              else openMonitorResults.delete(monitor.id);
+            });
+            details.append(el("summary", "", monitor.last_error ? "最近错误" : "最近结果"));
+            details.append(el("pre", "", monitor.last_error || monitor.last_result));
+            card.append(details);
+          }
+          box.append(card);
+        }
+      } catch (error) {
+        box.replaceChildren(el("div", "error", "监控加载失败：" + error.message));
+      }
+    }
+
+    async function addMonitor() {
+      const name = $("#monitor-name").value.trim();
+      const prompt = $("#monitor-prompt").value.trim();
+      const interval = Number($("#monitor-interval").value);
+      const enabled = $("#monitor-enabled").checked;
+      const editingId = editingMonitorId;
+      if (!name || !prompt) {
+        $("#monitor-status").textContent = "名称和任务说明不能为空";
+        return;
+      }
+      if (!Number.isInteger(interval) || interval < 1 || interval > 10080) {
+        $("#monitor-status").textContent = "间隔必须是 1–10080 的整数分钟";
+        return;
+      }
+      try {
+        if (editingId) {
+          await requestJSON("/api/monitors/" + encodeURIComponent(editingId), {
+            method: "PATCH",
+            headers: jsonHeaders,
+            body: JSON.stringify({
+              name, prompt, interval_minutes: interval,
+            }),
+          });
+          resetMonitorForm();
+          $("#monitor-status").textContent = "已保存修改；下次运行生效";
+        } else {
+          await requestJSON("/api/monitors", {
+            method: "POST",
+            headers: jsonHeaders,
+            body: JSON.stringify({
+              name, prompt, interval_minutes: interval, enabled,
+            }),
+          });
+          resetMonitorForm();
+          $("#monitor-status").textContent = enabled
+            ? "已创建；数秒后会开始首次检查"
+            : "已创建（未启用）";
+        }
+        await loadMonitors();
+      } catch (error) {
+        $("#monitor-status").textContent =
+          (editingId ? "保存修改失败：" : "创建失败：") + error.message;
+      }
+    }
+
+    async function loadConfig() {
+      try {
+        const data = await requestJSON("/api/config");
+        const configuredProvider = data.provider || "llamacpp";
+        $("#cfg-provider").value =
+          configuredProvider === "deepseek" || configuredProvider === "llamacpp"
+            ? configuredProvider : "llamacpp";
+        $("#cfg-repo").value = data.repo || "";
+        $("#cfg-system-prompt").value = data.system_prompt || "";
+        for (const name of ["deepseek", "llamacpp"]) {
+          const info = (data.providers || {})[name] || {};
+          document.getElementById("cfg-" + name + "-base-url").value = info.base_url || "";
+          document.getElementById("cfg-" + name + "-model").value = info.model || "";
+          const key = document.getElementById("cfg-" + name + "-api-key");
+          key.value = "";
+          key.placeholder = info.api_key_set
+            ? (info.api_key_from_env ? "已由环境变量设置；留空不修改" : "已设置；留空不修改")
+            : "未设置";
+        }
+        const envs = data.env_overrides || [];
+        showNotice("config-env-warning",
+          envs.length
+            ? "环境变量优先级更高，当前已设置：" + envs.join(", ") +
+              "。这些环境变量会覆盖 config.local.yaml 中的同名配置；WebUI 的临时模型选择只覆盖 provider。"
+            : "");
+        showNotice("config-provider-warning",
+          configuredProvider !== "deepseek" && configuredProvider !== "llamacpp"
+            ? "当前配置的 provider 是「" + configuredProvider +
+              "」，表单只支持 deepseek/llamacpp。保存表单会切换为所选 provider；" +
+              "旧 provider 的 base_url/model/api_key 会保留在 config.local.yaml 的 providers 中。"
+            : "");
+      } catch (error) {
+        setConfigStatus("config-status", "读取失败：" + error.message);
+      }
+    }
+
+    async function loadConfigYaml() {
+      try {
+        const data = await requestJSON("/api/config/yaml");
+        $("#config-yaml").value = data.text || "";
+      } catch (error) {
+        $("#config-yaml").value = "";
+        setConfigStatus(
+          "config-yaml-status",
+          "读取失败：" + error.message +
+          "。可在编辑框粘贴修复后的完整 YAML 再保存；API key 修复后通过上方表单填写。"
+        );
+      }
+    }
+
+    async function loadSettings() {
+      setConfigStatus("config-status", "");
+      setConfigStatus("config-yaml-status", "");
+      await Promise.all([loadConfig(), loadConfigYaml()]);
+    }
+
+    async function saveConfig() {
+      const providers = {};
+      for (const name of ["deepseek", "llamacpp"]) {
+        const info = {
+          base_url: document.getElementById("cfg-" + name + "-base-url").value.trim(),
+          model: document.getElementById("cfg-" + name + "-model").value.trim(),
+        };
+        const key = document.getElementById("cfg-" + name + "-api-key").value.trim();
+        if (key) info.api_key = key;
+        providers[name] = info;
+      }
+      try {
+        await requestJSON("/api/config", {
+          method: "PUT",
+          headers: jsonHeaders,
+          body: JSON.stringify({
+            provider: $("#cfg-provider").value,
+            repo: $("#cfg-repo").value.trim(),
+            system_prompt: $("#cfg-system-prompt").value,
+            providers,
+          }),
+        });
+        await loadSettings();
+        setConfigStatus("config-status",
+          "已保存到 config.local.yaml；新的对话和监控任务会使用新配置。");
+      } catch (error) {
+        setConfigStatus("config-status", "保存失败：" + error.message);
+      }
+    }
+
+    async function saveConfigYaml() {
+      try {
+        await requestJSON("/api/config/yaml", {
+          method: "PUT",
+          headers: jsonHeaders,
+          body: JSON.stringify({text: $("#config-yaml").value}),
+        });
+        await loadSettings();
+        setConfigStatus("config-yaml-status", "YAML 已保存到 config.local.yaml。");
+      } catch (error) {
+        setConfigStatus("config-yaml-status", "保存失败：" + error.message);
+      }
+    }
+
+    $("#monitor-refresh").addEventListener("click", loadMonitors);
+    $("#monitor-add").addEventListener("click", addMonitor);
+    $("#monitor-cancel-edit").addEventListener("click", () => {
+      resetMonitorForm();
+      $("#monitor-status").textContent = "已取消编辑";
+    });
+    $("#config-refresh").addEventListener("click", loadSettings);
+    $("#config-save").addEventListener("click", saveConfig);
+    $("#config-yaml-reload").addEventListener("click", loadConfigYaml);
+    $("#config-yaml-save").addEventListener("click", saveConfigYaml);
+
     async function init() {
       try {
         await requestJSON("/api/health");
@@ -859,6 +1448,8 @@
       try { await loadTodos(); }
       catch (error) { setStatus("待办加载失败：" + error.message, true); }
       await loadEval();
+      await loadMonitors();
+      window.setInterval(loadMonitors, 5000);
       startSystemPolling();
     }
 

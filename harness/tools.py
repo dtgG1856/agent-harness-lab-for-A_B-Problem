@@ -25,11 +25,11 @@ def now_time(tz=None):
 def _safe(rel, root=None):
     if not root:
         raise ValueError("root is required")
-    base = os.path.abspath(root)
-    p = os.path.abspath(os.path.join(base, rel))
-    if os.path.commonpath([base, p]) != base:
+    base = Path(root).resolve()
+    p = (base / rel).resolve()
+    if not p.is_relative_to(base):
         raise ValueError(f"path escapes repo: {rel}")
-    return p
+    return str(p)
 
 def read_file(path, start=1, end=None, root=None):
     try:
@@ -56,31 +56,43 @@ def grep(pattern, path=".", root=None):
     except re.error as e:
         return f"ERROR: bad regex: {e}"
     try:
-        base = _safe(path, root=root)
+        base = Path(_safe(path, root=root))
+        root_path = Path(root).resolve()
     except Exception as e:
         return f"ERROR: {e}"
 
-    if os.path.isfile(base):
+    if base.is_file():
         files = [base]
     else:
         files = []
         for dirpath, dirnames, filenames in os.walk(base):
-            dirnames[:] = [d for d in dirnames if d not in (".git", "__pycache__")]
-            files += [os.path.join(dirpath, n) for n in filenames]
+            kept = []
+            for name in dirnames:
+                if name in (".git", "__pycache__"):
+                    continue
+                try:
+                    if (Path(dirpath) / name).resolve().is_relative_to(root_path):
+                        kept.append(name)
+                except (OSError, RuntimeError):
+                    continue
+            dirnames[:] = kept
+            files.extend(Path(dirpath) / name for name in filenames)
 
     hits = []
-    base_abs = os.path.abspath(root)
     for fp in files:
         try:
-            with open(fp, encoding="utf-8", errors="replace") as f:
+            real_fp = fp.resolve()
+            if not real_fp.is_relative_to(root_path) or not real_fp.is_file():
+                continue
+            with open(real_fp, encoding="utf-8", errors="replace") as f:
                 for lineno, line in enumerate(f, 1):
                     if rx.search(line):
-                        rel = os.path.relpath(fp, base_abs).replace("\\", "/")
+                        rel = real_fp.relative_to(root_path).as_posix()
                         hits.append(f"{rel}:{lineno}: {line.rstrip()}")
                         if len(hits) >= MAX_GREP_MATCHES:
                             hits.append(f"... (truncated at {MAX_GREP_MATCHES} matches)")
                             return "\n".join(hits)[:MAX_CHARS]
-        except (OSError, UnicodeError):
+        except (OSError, RuntimeError, UnicodeError):
             continue
     return "\n".join(hits)[:MAX_CHARS] if hits else "no matches"
 
